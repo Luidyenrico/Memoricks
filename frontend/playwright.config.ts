@@ -17,7 +17,7 @@ export default defineConfig({
         (process.platform === "win32"
           ? '"..\\backend\\venv\\Scripts\\python.exe"'
           : "../backend/venv/bin/python") + " ../backend/tests/e2e_server.py",
-      url: "http://127.0.0.1:8100/groups",
+      url: "http://127.0.0.1:8100/study-groups",
       reuseExistingServer: false,
       timeout: 30_000,
     },

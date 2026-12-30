@@ -8,7 +8,7 @@ from ..database import get_db, get_write_db
 from ..templates import starter_template
 from ..languages import is_supported_language
 
-router = APIRouter(tags=["Temas e subgrupos"])
+router = APIRouter(tags=["Grupos de estudo"])
 STYLE_KEYS = {"font", "size", "color", "background"}
 
 
@@ -98,7 +98,7 @@ def templates(language: str = "en", db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/groups")
+@router.get("/groups", include_in_schema=False)
 def list_groups(db: Session = Depends(get_db)):
     groups = db.scalars(select(models.Group).order_by(models.Group.id)).all()
     children = db.scalars(select(models.Subgroup)).all()
@@ -106,7 +106,7 @@ def list_groups(db: Session = Depends(get_db)):
     return [crud.group_data(group, children, stats) for group in groups]
 
 
-@router.post("/groups", status_code=201)
+@router.post("/groups", status_code=201, include_in_schema=False)
 def create_group(payload: schemas.GroupInput, db: Session = Depends(get_write_db)):
     group = models.Group(**payload.model_dump(), user_id=db.info.get("user_id"))
     db.add(group)
@@ -115,7 +115,7 @@ def create_group(payload: schemas.GroupInput, db: Session = Depends(get_write_db
     return crud.group_data(group, [], {})
 
 
-@router.get("/groups/{group_id}")
+@router.get("/groups/{group_id}", include_in_schema=False)
 def read_group(group_id: int, db: Session = Depends(get_db)):
     group = crud.get_or_404(db, models.Group, group_id)
     children = db.scalars(
@@ -130,7 +130,7 @@ def read_group(group_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.put("/groups/{group_id}")
+@router.put("/groups/{group_id}", include_in_schema=False)
 def edit_group(
     group_id: int, payload: schemas.GroupUpdate, db: Session = Depends(get_write_db)
 ):
@@ -145,7 +145,7 @@ def edit_group(
     return read_group(group_id, db)
 
 
-@router.delete("/groups/{group_id}", status_code=204)
+@router.delete("/groups/{group_id}", status_code=204, include_in_schema=False)
 def delete_group(
     group_id: int, version: int = Query(ge=1), db: Session = Depends(get_write_db)
 ):
@@ -161,7 +161,7 @@ def delete_group(
     return Response(status_code=204)
 
 
-@router.post("/groups/{group_id}/subgroups", status_code=201)
+@router.post("/groups/{group_id}/subgroups", status_code=201, include_in_schema=False)
 def create_subgroup(
     group_id: int, payload: schemas.SubgroupInput, db: Session = Depends(get_write_db)
 ):
@@ -173,7 +173,7 @@ def create_subgroup(
     return crud.subgroup_data(subgroup, {})
 
 
-@router.get("/subgroups/{subgroup_id}")
+@router.get("/subgroups/{subgroup_id}", include_in_schema=False)
 def read_subgroup(subgroup_id: int, db: Session = Depends(get_db)):
     subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
     group = crud.get_or_404(db, models.Group, subgroup.group_id)
@@ -183,7 +183,7 @@ def read_subgroup(subgroup_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.put("/subgroups/{subgroup_id}")
+@router.put("/subgroups/{subgroup_id}", include_in_schema=False)
 def edit_subgroup(
     subgroup_id: int,
     payload: schemas.SubgroupUpdate,
@@ -199,7 +199,7 @@ def edit_subgroup(
     return read_subgroup(subgroup_id, db)
 
 
-@router.delete("/subgroups/{subgroup_id}", status_code=204)
+@router.delete("/subgroups/{subgroup_id}", status_code=204, include_in_schema=False)
 def delete_subgroup(
     subgroup_id: int, version: int = Query(ge=1), db: Session = Depends(get_write_db)
 ):

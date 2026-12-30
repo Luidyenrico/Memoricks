@@ -1130,7 +1130,7 @@ label.checkbox-label {
     scroll-behavior: auto !important;
   }
 }
-/* Quick access to the subgroups the user studies most. */
+/* Quick access to study groups. */
 .review-shortcuts {
   margin: 0 0 32px;
 }

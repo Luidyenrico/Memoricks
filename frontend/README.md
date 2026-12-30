@@ -32,6 +32,6 @@ Este é o frontend da aplicação **Memoricks**, construído com **Next.js**, **
 - `npm run lint` verifica a qualidade estática.
 - `npm run build` valida TypeScript e a compilação de produção.
 - `npx playwright install chromium` instala o navegador de testes.
-- `npm run test:e2e` valida fluxos e layouts com uma API simulada na porta 3100.
+- `npm run test:e2e` valida fluxos e layouts com API real em banco descartável na porta 8100 e interface na porta 3100.
 
 Veja o [README principal](../README.md) para configuração e funcionamento.

@@ -20,7 +20,12 @@ def total_stats(items):
     )
 
 
-@router.get("/statistics")
+def validate_days(days):
+    if days not in ("7", "30", "90", "365", "all"):
+        raise HTTPException(422, "Escolha 7, 30, 90 ou 365 dias, ou Desde o início.")
+
+
+@router.get("/statistics", include_in_schema=False)
 def statistics(
     days: str = Query(default="30"),
     group_id: int | None = Query(default=None, ge=1),
@@ -28,8 +33,7 @@ def statistics(
     utc_offset_minutes: int = Query(default=0, ge=-840, le=840),
     db: Session = Depends(get_db),
 ):
-    if days not in ("7", "30", "90", "365", "all"):
-        raise HTTPException(422, "Escolha 7, 30, 90 ou 365 dias, ou Desde o início.")
+    validate_days(days)
     groups = db.scalars(select(models.Group).order_by(models.Group.title)).all()
     subgroups = db.scalars(select(models.Subgroup).order_by(models.Subgroup.title)).all()
     groups_by_id = {group.id: group for group in groups}
@@ -74,6 +78,16 @@ def statistics(
           "stats": stats.get(child.id, crud.summarize())} for child in selected]
     )
 
+    return {
+        "summary": summary,
+        "groups": group_rows,
+        "distribution": distribution,
+        "distribution_level": "groups" if group_id is None else "subgroups",
+        **statistics_period(db, days, utc_offset_minutes, selected_ids),
+    }
+
+
+def statistics_period(db, days, utc_offset_minutes, selected_ids):
     offset = timedelta(minutes=utc_offset_minutes)
     today = (utc_now() + offset).date()
     if days == "all":
@@ -115,10 +129,6 @@ def statistics(
         })
 
     return {
-        "summary": summary,
-        "groups": group_rows,
-        "distribution": distribution,
-        "distribution_level": "groups" if group_id is None else "subgroups",
         "timeline": timeline,
         "period": {"days": day_count, "start": start.isoformat(), "end": today.isoformat()},
         "learned_without_date": learned_without_date,

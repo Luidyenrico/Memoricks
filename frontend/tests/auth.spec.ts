@@ -28,7 +28,7 @@ test("Google is the only sign-in option and supports login and logout", async ({
     signedIn = false;
     await route.continue();
   });
-  await page.route("**/groups", route => route.fulfill({ json: [] }));
+  await page.route("**/study-groups", route => route.fulfill({ json: [] }));
   await page.route("**/review-shortcuts", route => route.fulfill({ json: [] }));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Seu conhecimento começa aqui." })).toBeVisible();
@@ -42,7 +42,7 @@ test("Google is the only sign-in option and supports login and logout", async ({
   await expect(accountMenu).toContainText("Teste");
   await expect(accountMenu).toContainText("test@example.com");
   await expect(accountMenu.getByRole("link", { name: /Configurações da conta/ })).toHaveAttribute("href", "/settings");
-  await expect(accountMenu.getByRole("link", { name: /Meus temas/ })).toHaveAttribute("href", "/themes");
+  await expect(accountMenu.getByRole("link", { name: /Meus grupos/ })).toHaveAttribute("href", "/themes");
   await expect(accountMenu.getByRole("link", { name: /Estatísticas/ })).toHaveAttribute("href", "/statistics");
   await accountMenu.getByRole("button", { name: "Sair da conta" }).click();
   await expect(page.getByRole("button", { name: "Google de teste" })).toBeVisible();

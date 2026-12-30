@@ -33,7 +33,7 @@ export default function SettingsPage() {
           <p className="eyebrow">SUAS PREFERÊNCIAS</p>
           <h1>Configurações</h1>
           <p className="lead">
-            Um padrão para os próximos conteúdos. Cada subgrupo pode ter suas
+            Um padrão para os próximos conteúdos. Cada grupo pode ter suas
             próprias instruções.
           </p>
         </div>

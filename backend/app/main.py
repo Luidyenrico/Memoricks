@@ -4,21 +4,22 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .migrations import initialize_database
-from .routers import cards, collections, profile, statistics
+from .migrations import initialize_database, initialize_direct_groups
+from .routers import cards, collections, profile, statistics, study_groups
 from .auth import router as auth_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_database()
+    initialize_direct_groups()
     yield
 
 
 app = FastAPI(
     lifespan=lifespan,
     title="Memoricks API",
-    description="Memorização de qualquer assunto com temas, subgrupos e cards personalizáveis",
+    description="Memorização de qualquer assunto com grupos e cards personalizáveis",
     version="3.0.0",
 )
 
@@ -42,6 +43,7 @@ app.include_router(collections.router)
 app.include_router(cards.router)
 app.include_router(profile.router)
 app.include_router(statistics.router)
+app.include_router(study_groups.router)
 app.include_router(auth_router)
 
 

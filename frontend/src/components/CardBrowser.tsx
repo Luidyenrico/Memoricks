@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useCallback, useState } from "react";
-import { api, Card, SubgroupDetail } from "@/lib/api";
+import { api, Card, StudyGroup } from "@/lib/api";
 import { formatDate, reviewDueLabel } from "@/lib/dates";
 import { useResource } from "@/lib/useResource";
 import CardEditor from "./CardEditor";
@@ -9,11 +9,11 @@ import Modal from "./Modal";
 import { EmptyState, ErrorMessage, Loading } from "./StudyUI";
 
 export default function CardBrowser({
-  subgroup,
+  group,
   learned,
   onChanged,
 }: {
-  subgroup: SubgroupDetail;
+  group: StudyGroup;
   learned: boolean;
   onChanged: () => void;
 }) {
@@ -22,8 +22,8 @@ export default function CardBrowser({
   const [offset, setOffset] = useState(0);
   const loader = useCallback(
     () =>
-      api.cards(subgroup.id, learned ? "mastered" : "active", query, offset),
-    [subgroup.id, learned, query, offset],
+      api.cards(group.id, learned ? "mastered" : "active", query, offset),
+    [group.id, learned, query, offset],
   );
   const { data, error, reload } = useResource(loader);
   const [selected, setSelected] = useState<Card | null>(null);
@@ -68,8 +68,8 @@ export default function CardBrowser({
         </div>
         <form className="search-form" onSubmit={submit}>
           <input
-            aria-label="Buscar cards neste subgrupo"
-            placeholder="Buscar neste subgrupo…"
+            aria-label="Buscar cards neste grupo"
+            placeholder="Buscar neste grupo…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -116,7 +116,7 @@ export default function CardBrowser({
                       )?.id || ""
                     ] || card.text}
                   </strong>
-                  <span>{card.text}</span>
+                  {card.text !== (card.values[card.template.fields.find(field => field.side === "front")?.id || ""] || card.text) && <span>{card.text}</span>}
                 </span>
                 <span className="study-row-meta">
                   {card.needs_attention ? (
@@ -164,7 +164,7 @@ export default function CardBrowser({
         <Modal titleId="card-detail" onClose={() => setSelected(null)}>
           <div className="spread">
             <div>
-              <p className="eyebrow">{subgroup.title}</p>
+              <p className="eyebrow">{group.title}</p>
               <h2 id="card-detail">Detalhes do card</h2>
             </div>
             <button
@@ -198,9 +198,9 @@ export default function CardBrowser({
             >
               Editar card
             </button>
-            {(selected.template_version !== subgroup.template_version ||
+            {(selected.template_version !== group.template_version ||
               JSON.stringify(selected.template) !==
-                JSON.stringify(subgroup.template)) && (
+                JSON.stringify(group.template)) && (
               <button
                 className="button secondary"
                 onClick={() => {
@@ -226,7 +226,7 @@ export default function CardBrowser({
       )}
       {editing && (
         <CardEditor
-          subgroup={subgroup}
+          group={group}
           card={editing.card}
           upgrade={editing.upgrade}
           onClose={() => setEditing(null)}

@@ -15,14 +15,11 @@ export default function ReviewScreen({
   practice: boolean;
   from?: string;
 }) {
-  const loader = useCallback(() => api.subgroup(id), [id]);
+  const loader = useCallback(() => api.studyGroup(id), [id]);
   const { data, error, reload } = useResource(loader);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const exitHref = from === "home" ? "/"
-    : from === "themes" ? `/subgroups/${id}`
-    : from === "group" && data ? `/groups/${data.group_id}`
-    : data ? `/themes?group=${data.group_id}` : "/themes";
+  const exitHref = from === "home" ? "/" : from === "library" ? "/themes" : `/study-groups/${id}`;
   useEffect(() => {
     document.documentElement.dataset.reviewBusy = String(busy);
     window.dispatchEvent(new CustomEvent("memoricks-review-busy", { detail: busy }));
@@ -36,7 +33,7 @@ export default function ReviewScreen({
       <header className="focus-header">
         <div>
           <p className="eyebrow">
-            {data?.group.title || "MEMORICKS"} /{" "}
+
             {practice ? "PRÁTICA LIVRE" : "REVISÃO"}
           </p>
           <h1>{data?.title || "Preparando sua revisão"}</h1>
@@ -57,7 +54,7 @@ export default function ReviewScreen({
       </header>
       {data ? (
         <ReviewSession
-          subgroup={data}
+          group={data}
           practice={practice}
           onBusyChange={setBusy}
           exitHref={exitHref}

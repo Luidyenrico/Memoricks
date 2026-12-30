@@ -59,7 +59,7 @@ class BatchTests(unittest.TestCase):
                    "group_version": self.group["version"], "common_context": "Livro — capítulo 1"}
         url = f"/subgroups/{self.python['id']}/batch-generate"
         self.assertEqual(self.client.post(url, json=payload).status_code, 200)
-        self.assertIn("Livro — capítulo 1", cards.generate_card.call_args.args[2]["context"])
+        self.assertIn("Livro — capítulo 1", cards.generate_card.call_args.args[1]["context"])
         self.assertEqual(self.total(), 0)
         self.edit_subgroup(self.python, context="Novo contexto")
         self.assertEqual(self.client.post(url, json=payload).status_code, 409)

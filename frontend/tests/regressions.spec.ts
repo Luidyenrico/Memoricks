@@ -1,24 +1,14 @@
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
-import type { Card, CardTemplate, Group, Subgroup } from "../src/lib/api";
+import type { Card, CardTemplate, StudyGroup } from "../src/lib/api";
 
 const BASE = "http://127.0.0.1:8100";
 async function setup(request: APIRequestContext) {
-  const group: Group = await (
-    await request.post(BASE + "/groups", {
-      data: {
-        title: "Tecnologia " + crypto.randomUUID().slice(0, 8),
-        description: "Aprenda conceitos com exemplos.",
-        context: "Ensine tecnologia para iniciantes.",
-        color: "#6ee7b7",
-      },
-    })
-  ).json();
   const presets = await (await request.get(BASE + "/templates")).json();
   const template: CardTemplate = presets.find(
     (item: { id: string }) => item.id === "python",
   ).template;
-  const subgroup: Subgroup = await (
-    await request.post(BASE + `/groups/${group.id}/subgroups`, {
+  const group: StudyGroup = await (
+    await request.post(BASE + "/study-groups", {
       data: {
         title: "Python",
         description: "Do conceito à prática.",
@@ -27,20 +17,20 @@ async function setup(request: APIRequestContext) {
       },
     })
   ).json();
-  return { group, subgroup, template };
+  return { group, template };
 }
 async function createCard(
   request: APIRequestContext,
-  subgroup: Subgroup,
+  group: StudyGroup,
   title = "List comprehension",
 ) {
   const response = await request.post(
-    BASE + `/subgroups/${subgroup.id}/cards`,
+    BASE + `/study-groups/${group.id}/cards`,
     {
       data: {
         text: title,
         values: Object.fromEntries(
-          subgroup.template.fields.map((field) => [
+          group.template.fields.map((field) => [
             field.id,
             field.side === "front"
               ? title
@@ -49,7 +39,7 @@ async function createCard(
                 : "Uma forma concisa de construir listas.",
           ]),
         ),
-        template_version: subgroup.template_version,
+        template_version: group.template_version,
         source: "manual",
       },
     },
@@ -59,64 +49,39 @@ async function createCard(
 }
 async function openDetails(
   page: Page,
-  subgroup: Subgroup,
+  group: StudyGroup,
   title = "List comprehension",
 ) {
-  await page.goto(`/subgroups/${subgroup.id}?view=active`);
+  await page.goto(`/study-groups/${group.id}?view=active`);
   await page.getByRole("button").filter({ hasText: title }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
-test("home, nested themes and learned drill-down use the real scoped data", async ({
-  page,
-  request,
-}) => {
-  const { group, subgroup } = await setup(request);
-  let card = await createCard(request, subgroup);
-  card = await (
-    await request.post(BASE + `/cards/${card.id}/review`, {
-      data: { action: "easy", version: card.version },
-    })
-  ).json();
-  await request.post(BASE + `/cards/${card.id}/review`, {
-    data: { action: "master", version: card.version },
-  });
+test("library opens learned cards directly without a hierarchy", async ({ page, request }) => {
+  const { group } = await setup(request);
+  let card = await createCard(request, group);
+  card = await (await request.post(BASE + `/cards/${card.id}/review`, {data:{action:"easy",version:card.version}})).json();
+  await request.post(BASE + `/cards/${card.id}/review`, {data:{action:"master",version:card.version}});
   await page.goto("/themes");
-  await page
-    .getByRole("link")
-    .filter({
-      has: page.getByRole("heading", { name: group.title, exact: true }),
-    })
-    .click();
-  await expect(
-    page.getByRole("navigation", { name: "Caminho de navegação" }),
-  ).toContainText(group.title);
-  await page
-    .getByRole("link")
-    .filter({ has: page.getByRole("heading", { name: "Python", exact: true }) })
-    .click();
-  await page.getByRole("link", { name: /^Aprendidos/ }).click();
-  await expect(page).toHaveURL(new RegExp("/subgroups/" + subgroup.id + "\\?view=learned"));
-  await expect(
-    page.getByRole("button").filter({ hasText: "List comprehension" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Caminho de navegação" }),
-  ).toContainText("Python");
-  await expect(page.getByText(/quiz/i)).toHaveCount(0);
+  await page.locator(`.direct-group-content[href="/study-groups/${group.id}"]`).click();
+  await page.getByRole("link", {name:/^Aprendidos/}).click();
+  await expect(page).toHaveURL(`/study-groups/${group.id}?view=learned`);
+  await expect(page.locator(".study-row")).toContainText("List comprehension");
+  await expect(page.getByRole("button", {name:/subgrupo/i})).toHaveCount(0);
 });
 
 test("manual creation preserves code and never calls generation", async ({
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
+  const { group } = await setup(request);
   let generations = 0;
   page.on("request", (req) => {
     if (req.url().endsWith("/generate")) generations++;
   });
-  await page.goto(`/subgroups/${subgroup.id}`);
-  await page.getByRole("button", { name: "+ Criar card", exact: true }).click();
+  await page.goto(`/study-groups/${group.id}`);
+  await page.getByRole("button", { name: /^\+ Criar (primeiro )?card$/, exact: true }).click();
+  await page.getByLabel("Pergunta ou assunto *").fill("O que é uma lista?");
   await page.getByLabel("Conceito *").fill("Uma coleção ordenada.");
   await page
     .getByLabel("Exemplo de código *")
@@ -128,11 +93,11 @@ test("manual creation preserves code and never calls generation", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(generations).toBe(0);
   const data = await (
-    await request.get(BASE + `/subgroups/${subgroup.id}/cards`)
+    await request.get(BASE + `/study-groups/${group.id}/cards`)
   ).json();
   expect(data.total).toBe(1);
   expect(data.items[0].values.code).toContain("\n    print(value)");
-  await openDetails(page, subgroup, "Uma coleção ordenada.");
+  await openDetails(page, group, "O que é uma lista?");
   await expect(page.getByRole("dialog").locator("pre")).toContainText(
     "print(value)",
   );
@@ -142,35 +107,35 @@ test("AI saves with Enter and keeps the editor ready for the next card", async (
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
+  const { group } = await setup(request);
   let generations = 0;
-  await page.route(BASE + `/subgroups/${subgroup.id}/generate`, (route) => {
+  await page.route(BASE + `/study-groups/${group.id}/generate`, (route) => {
     generations++;
     return (
     route.fulfill({
       json: {
         text: route.request().postDataJSON().text,
         values: Object.fromEntries(
-          subgroup.template.fields.map((field) => [
+          group.template.fields.map((field) => [
             field.id,
             field.id === "prompt"
               ? "O que é um decorator?"
               : "Resposta gerada.",
           ]),
         ),
-        template: subgroup.template,
+        template: group.template,
         template_version: 1,
         source: "ai",
       },
     })
   ); });
-  await page.goto(`/subgroups/${subgroup.id}`);
-  await page.getByRole("button", { name: "+ Criar card", exact: true }).click();
+  await page.goto(`/study-groups/${group.id}`);
+  await page.getByRole("button", { name: /^\+ Criar (primeiro )?card$/, exact: true }).click();
   await page.getByRole("button", { name: "Criar com IA", exact: true }).click();
   await page
-    .getByLabel("Digite o termo, palavra, pergunta ou assunto para a criação do card:")
+    .getByLabel("Texto da frente do card")
     .fill("Decorators");
-  const input = page.getByLabel("Digite o termo, palavra, pergunta ou assunto para a criação do card:");
+  const input = page.getByLabel("Texto da frente do card");
   await input.press("Shift+Enter");
   expect(generations).toBe(0);
   await input.press("Enter");
@@ -191,7 +156,7 @@ test("AI saves with Enter and keeps the editor ready for the next card", async (
   await expect(input).toHaveValue("");
   expect(generations).toBe(2);
   const data = await (
-    await request.get(BASE + `/subgroups/${subgroup.id}/cards`)
+    await request.get(BASE + `/study-groups/${group.id}/cards`)
   ).json();
   expect(data.total).toBe(2);
   expect(data.items[0].values.answer).toBe("Resposta gerada.");
@@ -219,32 +184,32 @@ test("AI saves with Enter and keeps the editor ready for the next card", async (
   await mini.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(input).toHaveValue("Próximo assunto ainda não enviado");
-  expect((await (await request.get(BASE + `/subgroups/${subgroup.id}/cards`)).json()).total).toBe(1);
+  expect((await (await request.get(BASE + `/study-groups/${group.id}/cards`)).json()).total).toBe(1);
 });
 
 test("generation failure keeps the input and allows manual completion", async ({
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  await page.route(BASE + `/subgroups/${subgroup.id}/generate`, (route) =>
+  const { group } = await setup(request);
+  await page.route(BASE + `/study-groups/${group.id}/generate`, (route) =>
     route.fulfill({
       status: 502,
       json: { detail: "IA indisponível. Nenhuma alteração foi salva." },
     }),
   );
-  await page.goto(`/subgroups/${subgroup.id}`);
-  await page.getByRole("button", { name: "+ Criar card", exact: true }).click();
+  await page.goto(`/study-groups/${group.id}`);
+  await page.getByRole("button", { name: /^\+ Criar (primeiro )?card$/, exact: true }).click();
   await page.getByRole("button", { name: "Criar com IA", exact: true }).click();
   await page
-    .getByLabel("Digite o termo, palavra, pergunta ou assunto para a criação do card:")
+    .getByLabel("Texto da frente do card")
     .fill("Generators");
   await page.getByRole("button", { name: "Criar card com IA", exact: true }).click();
   await expect(page.locator(".notice[role=alert]")).toContainText(
     "IA indisponível",
   );
   await expect(
-    page.getByLabel("Digite o termo, palavra, pergunta ou assunto para a criação do card:"),
+    page.getByLabel("Texto da frente do card"),
   ).toHaveValue("Generators");
   await page
     .getByRole("button", { name: "Preencher manualmente", exact: true })
@@ -256,9 +221,9 @@ test("mastery only appears after Easy and a failed review never advances", async
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  await createCard(request, subgroup);
-  await page.goto(`/subgroups/${subgroup.id}?view=review`);
+  const { group } = await setup(request);
+  await createCard(request, group);
+  await page.goto(`/review/${group.id}`);
   await page
     .getByRole("button", { name: "Virar card para ver a resposta", exact: true })
     .click();
@@ -282,14 +247,14 @@ test("mastery only appears after Easy and a failed review never advances", async
   await expect(page.getByText("Card 1 de 1")).toBeVisible();
   await page.getByRole("button", { name: "Fácil (1d)" }).click();
   await expect(page.getByText("Você revisou 1 cards")).toBeVisible();
-  await page.goto(`/subgroups/${subgroup.id}?view=review&all=1`);
+  await page.goto(`/review/${group.id}?all=1`);
   await page
     .getByRole("button", { name: "Virar card para ver a resposta", exact: true })
     .click();
   await page.getByRole("button", { name: "Dominei completamente" }).click();
   await expect(page.getByText("Você revisou 1 cards")).toBeVisible();
   expect(
-    (await (await request.get(BASE + `/subgroups/${subgroup.id}`)).json()).stats
+    (await (await request.get(BASE + `/study-groups/${group.id}`)).json()).stats
       .learned,
   ).toBe(1);
 });
@@ -298,15 +263,17 @@ test("template editing preserves old snapshots and explicit upgrade previews rem
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  const card = await createCard(request, subgroup);
-  await page.goto(`/subgroups/${subgroup.id}?view=settings`);
+  const { group } = await setup(request);
+  const card = await createCard(request, group);
+  await page.goto(`/study-groups/${group.id}`);
+  await page.getByRole("button", { name: "Layout dos cards", exact: true }).click();
+  await page.getByRole("button", { name: "Verso", exact: true }).click();
   await page
     .locator(".field-editor")
     .filter({ hasText: "Conceito" })
     .locator("summary")
     .click();
-  const concept = page.locator(".field-editor").nth(1);
+  const concept = page.locator(".field-editor").first();
   await concept.getByLabel("Nome do campo", { exact: true }).fill("Definição");
   await concept
     .getByRole("combobox", { name: "Fonte", exact: true })
@@ -325,9 +292,9 @@ test("template editing preserves old snapshots and explicit upgrade previews rem
     .getByRole("button", { name: "Remover campo", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Salvar configurações", exact: true })
+    .getByRole("button", { name: "Salvar layout", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText("Configurações salvas");
+  await expect(page.getByText("Layout salvo.", { exact: true })).toBeVisible();
   const unchanged = await (
     await request.get(BASE + `/cards/${card.id}`)
   ).json();
@@ -336,7 +303,7 @@ test("template editing preserves old snapshots and explicit upgrade previews rem
   expectedTemplate.fields[1].color = "#fbbf24";
   expect(unchanged.template).toEqual(expectedTemplate);
   expect(unchanged.values).toEqual(card.values);
-  await openDetails(page, subgroup);
+  await openDetails(page, group);
   await page
     .getByRole("button", { name: "Atualizar para o modelo atual", exact: true })
     .click();
@@ -357,44 +324,23 @@ test("template editing preserves old snapshots and explicit upgrade previews rem
   expect(updated.created_at).toBe(card.created_at);
 });
 
-test("custom theme and subgroup can be created from the interface", async ({
-  page,
-}) => {
-  await page.goto("/themes");
-  await page.getByRole("button", { name: "+ Novo tema", exact: true }).click();
-  await page
-    .getByLabel("Título", { exact: true })
-    .fill("Astronomia " + crypto.randomUUID().slice(0, 6));
-  await page
-    .getByLabel("Contexto geral para a IA")
-    .fill("Explique o universo para iniciantes.");
-  await page.getByRole("button", { name: "Salvar tema", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const link = page
-    .getByRole("link")
-    .filter({ has: page.getByRole("heading", { name: /Astronomia/ }) });
-  await link.click();
-  await page
-    .getByRole("button", { name: "+ Novo subgrupo", exact: true })
-    .click();
-  await page.getByLabel("Título", { exact: true }).fill("Sistema Solar");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Criar subgrupo", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Sistema Solar", exact: true }),
-  ).toBeVisible();
-  await expect(page).toHaveURL(/view=settings/);
+test("new group opens cards immediately without configuration",async({page})=>{
+ await page.goto("/themes");
+ await page.getByRole("button",{name:"+ Novo grupo",exact:true}).click();
+ await page.getByLabel("Nome do grupo",{exact:true}).fill("Sistema Solar "+crypto.randomUUID());
+ await page.getByRole("button",{name:"Criar grupo",exact:true}).click();
+ await expect(page).toHaveURL(/study-groups\/\d+$/);
+ await expect(page.getByRole("dialog")).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"+ Criar primeiro card",exact:true})).toBeVisible();
 });
 
 test("modal keyboard focus restores after closing and failed save retains draft", async ({
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  const card = await createCard(request, subgroup);
-  await openDetails(page, subgroup);
+  const { group } = await setup(request);
+  const card = await createCard(request, group);
+  await openDetails(page, group);
   await page.getByRole("button", { name: "Editar card", exact: true }).click();
   await page.getByLabel("Conceito *").fill("Minha edição importante.");
   await page.route(BASE + `/cards/${card.id}`, (route) =>
@@ -420,10 +366,10 @@ test("mobile layouts, code overflow, and light theme remain usable", async ({
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  await createCard(request, subgroup);
+  const { group } = await setup(request);
+  await createCard(request, group);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/subgroups/${subgroup.id}`);
+  await page.goto(`/study-groups/${group.id}`);
   await expect(
     page.getByRole("heading", { name: "Python", exact: true }),
   ).toBeVisible();
@@ -436,7 +382,7 @@ test("mobile layouts, code overflow, and light theme remain usable", async ({
     .getByRole("button", { name: "Ativar tema claro", exact: true })
     .click();
   await expect(page.locator("html")).toHaveClass(/light/);
-  await openDetails(page, subgroup);
+  await openDetails(page, group);
   await expect(page.getByRole("dialog").locator("pre")).toBeVisible();
   expect(
     await page
@@ -453,10 +399,10 @@ test("desktop overview has no console errors and handles connection failure", as
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
+  const { group } = await setup(request);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`/subgroups/${subgroup.id}`);
+  await page.goto(`/study-groups/${group.id}`);
   await expect(
     page.getByRole("heading", { name: "Python", exact: true }),
   ).toBeVisible();
@@ -465,7 +411,7 @@ test("desktop overview has no console errors and handles connection failure", as
     fullPage: true,
   });
   expect(errors).toEqual([]);
-  await page.route(BASE + "/groups", (route) => route.abort());
+  await page.route(BASE + "/study-groups", (route) => route.abort());
   await page.goto("/");
   await expect(page.locator(".notice[role=alert]")).toContainText(
     "Não foi possível conectar",
@@ -475,56 +421,26 @@ test("desktop overview has no console errors and handles connection failure", as
   ).toBeVisible();
 });
 
-test("changing the language waits for its matching card template", async ({
-  page,
-  request,
-}) => {
-  const { group } = await setup(request);
-  await page.goto(`/groups/${group.id}`);
-  await page
-    .getByRole("button", { name: "+ Novo subgrupo", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Título", { exact: true }).fill("Espanhol");
-  await dialog
-    .getByRole("combobox", { name: "Modelo inicial dos cards", exact: true })
-    .selectOption("languages");
-  await page.route(BASE + "/templates?language=es", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await route.continue();
-  });
-  await dialog
-    .getByRole("combobox", { name: "Idioma de estudo", exact: true })
-    .selectOption("es");
-  await expect(dialog.getByRole("status")).toContainText("Carregando");
-  await expect(
-    dialog.getByRole("combobox", { name: "Idioma de estudo", exact: true }),
-  ).toHaveValue("es");
-  await dialog
-    .getByRole("button", { name: "Criar subgrupo", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Espanhol", exact: true }),
-  ).toBeVisible();
-  const detail = await (await request.get(BASE + `/groups/${group.id}`)).json();
-  const spanish = detail.subgroups.find(
-    (child: Subgroup) => child.title === "Espanhol",
-  );
-  expect(
-    spanish.template.fields.find(
-      (field: { id: string }) => field.id === "prompt",
-    ).instructions,
-  ).toContain("Espanhol");
+test("closing group settings preserves the existing saved preferences",async({page,request})=>{
+ const {group}=await setup(request);
+ const before=await(await request.get(BASE+`/study-groups/${group.id}`)).json();
+ await page.goto(`/study-groups/${group.id}`);
+ await page.getByRole("button",{name:"Configurar grupo",exact:true}).click();
+ await page.getByLabel("Como a IA deve explicar").fill("Alteração ainda não salva");
+ await page.keyboard.press("Escape");
+ await page.getByRole("button",{name:"Configurar grupo",exact:true}).click();
+ await expect(page.getByLabel("Como a IA deve explicar")).toHaveValue(before.context);
+ expect(await(await request.get(BASE+`/study-groups/${group.id}`)).json()).toEqual(before);
 });
 
 test("home shortcuts open focused review and exiting keeps saved responses", async ({
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
+  const { group } = await setup(request);
   const cards = [];
   for (let i = 0; i < 4; i++)
-    cards.push(await createCard(request, subgroup, "Revisão rápida " + i));
+    cards.push(await createCard(request, group, "Revisão rápida " + i));
   await page.goto("/");
   const shortcut = page
     .locator(".shortcut-card")
@@ -536,7 +452,7 @@ test("home shortcuts open focused review and exiting keeps saved responses", asy
     .getByRole("link", { name: "Revisar Python", exact: true })
     .click();
   await expect(page).toHaveURL(
-    new RegExp("/review/" + subgroup.id + "\\?from=home"),
+    new RegExp("/review/" + group.id + "\\?from=home"),
   );
   await expect(
     page.getByRole("navigation", { name: "Navegação principal" }),
@@ -561,7 +477,7 @@ test("home shortcuts open focused review and exiting keeps saved responses", asy
     .click();
   await expect(page).toHaveURL("/");
   const result = await (
-    await request.get(BASE + `/subgroups/${subgroup.id}/cards?status=pending`)
+    await request.get(BASE + `/study-groups/${group.id}/cards?status=pending`)
   ).json();
   expect(result.total).toBe(3);
   const original = await (
@@ -574,9 +490,9 @@ test("long review content scrolls inside the card without moving the ratings", a
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
+  const { group } = await setup(request);
   const values = Object.fromEntries(
-    subgroup.template.fields.map((field) => [
+    group.template.fields.map((field) => [
       field.id,
       field.side === "front"
         ? "Uma pergunta curta"
@@ -590,7 +506,7 @@ test("long review content scrolls inside the card without moving the ratings", a
     ]),
   );
   const response = await request.post(
-    BASE + `/subgroups/${subgroup.id}/cards`,
+    BASE + `/study-groups/${group.id}/cards`,
     {
       data: {
         text: "Card longo",
@@ -602,7 +518,7 @@ test("long review content scrolls inside the card without moving the ratings", a
   );
   expect(response.status()).toBe(201);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/review/${subgroup.id}`);
+  await page.goto(`/review/${group.id}`);
   await page
     .getByRole("button", { name: "Virar card para ver a resposta", exact: true })
     .click();
@@ -616,7 +532,7 @@ test("long review content scrolls inside the card without moving the ratings", a
   expect(await reader.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(page.locator(".review-page-content code")).toBeInViewport();
   expect((await rating.boundingBox())!.y).toBeCloseTo(initial!.y, 0);
-  const expected = subgroup.template.fields
+  const expected = group.template.fields
     .filter((field) => field.side === "back")
     .map((field) => values[field.id])
     .join("");
@@ -645,9 +561,9 @@ test("review flips by card and keyboard and advances only after rating", async (
   page,
   request,
 }) => {
-  const { subgroup } = await setup(request);
-  await createCard(request, subgroup);
-  await page.goto(`/review/${subgroup.id}`);
+  const { group } = await setup(request);
+  await createCard(request, group);
+  await page.goto(`/review/${group.id}`);
   const front = page.getByRole("button", {
     name: "Virar card para ver a resposta",
     exact: true,

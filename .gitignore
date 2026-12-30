@@ -48,6 +48,7 @@ Thumbs.db
 
 # Browser regression artifacts
 frontend/test-results/
+frontend/test-results-auth/
 frontend/playwright-report/
 test-results/
 

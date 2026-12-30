@@ -1,6 +1,6 @@
 # Memoricks
 
-Aplicação pessoal para aprender qualquer assunto com temas, subgrupos e cards personalizáveis. Frontend em Next.js/React/TypeScript; API em FastAPI/SQLAlchemy/SQLite.
+Aplicação pessoal para aprender qualquer assunto com grupos e cards personalizáveis. Frontend em Next.js/React/TypeScript; API em FastAPI/SQLAlchemy/SQLite.
 
 ## Executar localmente
 
@@ -34,49 +34,35 @@ Abra http://127.0.0.1:3000. Para encerrar, pressione Ctrl+C nos dois terminais. 
 
 ## Organizar e aprender
 
-A hierarquia tem exatamente dois níveis: **tema → subgrupo → cards**. Cards pertencem somente a subgrupos.
+A biblioteca tem apenas **grupo → cards**. Use um nome como Inglês, Python ou História; abrir um grupo mostra seus cards diretamente.
 
-A barra lateral fixa reúne quatro áreas; em telas pequenas, o botão de menu abre a navegação. A barra superior contém apenas a identificação da área e o controle de tema claro/escuro.
+- **Início:** revisões pendentes, progresso e atalhos diretos para estudar.
+- **Meus grupos (`/themes`):** lista simples, sem expansões. **Novo grupo** pede apenas o nome e abre os cards imediatamente. Grupos maiores podem ser encontrados pela busca de nome.
+- **Grupo (`/study-groups/<id>`):** **Revisar** (ou **Praticar** quando está em dia), **Criar card**, busca e listas **Em estudo** e **Aprendidos**. Os cards mantêm conteúdo, modelo e progresso próprios.
+- **Estatísticas:** um filtro de grupo e um filtro de período. Distribuição por grupo, datas de criação e de marcação como aprendido; não há histórico de cada revisão.
+- **Configurações:** idioma padrão das explicações.
 
-- **Início (`/`):** próxima revisão, totais de cards, aprendidos, em estudo e progresso geral. Atalhos para até seis subgrupos priorizam pendências; sem pendências, abrem a prática livre.
-- **Meus temas (`/themes`):** biblioteca e revisão unificadas. O resumo mostra cards pendentes, total e aprendidos. Temas expansíveis mostram seus subgrupos com total de cards, aprendidos, percentual e pendências. **Ver cards** abre o conteúdo; **Revisar** inicia os pendentes e **Praticar** permite estudar os cards ativos quando a revisão está em dia. Sem cards disponíveis, a ação de revisão não aparece. O primeiro tema com pendências abre automaticamente; os demais carregam seus subgrupos ao expandir. Toda a criação, edição, exclusão e personalização continua nesta área, incluindo os detalhes de temas (`/groups/<id>`) e subgrupos (`/subgroups/<id>`). Os detalhes do tema também oferecem revisão por subgrupo. Cada subgrupo reúne Em estudo, Aprendidos e Configurações, além do editor de cards. Links antigos para `/review` redirecionam para `/themes`, preservando o tema indicado em `?group=`.
-- **Estatísticas (`/statistics`):** situação atual e distribuição por grupo/subgrupo, filtros e gráficos de criação/aprendizado para 7, 30, 90 ou 365 dias, ou Desde o início (data do primeiro card existente na biblioteca até hoje, inclusive com filtros de grupo/subgrupo). O seletor de dia fixa a consulta. Passar o mouse sobre os gráficos mostra uma prévia temporária; ao sair, os gráficos voltam ao dia selecionado, sem mover o seletor. As séries usam as datas dos cards ainda existentes; exclusões alteram os totais históricos. Cards aprendidos sem data aparecem apenas nos indicadores. Não há histórico individual de revisões nem sequência de estudo registrada.
-- **Configurações (`/settings`):** idioma padrão das explicações. Instruções específicas de um tema, subgrupo ou campo prevalecem sobre esse padrão.
+**Configurar grupo** reúne nome, descrição e orientação opcional para a IA. **Layout dos cards** abre um editor próprio para escolher os campos e a aparência da frente e do verso, com prévia imediata. Fonte e cores atualizam os campos correspondentes dos cards existentes; alterações estruturais podem ser aplicadas individualmente pelo editor de cada card, preservando seu progresso.
 
-O percentual representa a proporção dos seus cards marcados como aprendidos, não o domínio de todo um assunto. Temas e subgrupos só podem ser excluídos quando vazios; a exclusão individual de cards pede confirmação.
+## Criar cards
 
-Nos detalhes de temas e subgrupos, **Voltar a Meus temas** retorna à biblioteca com o tema correspondente expandido. Na lista de cards, **Revisão pendente** indica o agendamento; **Ver / editar** abre os detalhes do card. A ação **Revisar agora**, acima da lista Em estudo, inicia uma sessão de revisão de verdade e retorna ao subgrupo ao sair. Quando não há pendências, mas existem cards disponíveis, a ação muda para **Praticar cards**.
+**Criar card** abre o editor com preenchimento manual ou IA. O modelo inicial já tem pergunta e resposta, com exemplo e dica opcionais. Cards criados manualmente não chamam IA. Na criação com IA, o texto digitado preenche o primeiro campo obrigatório da frente do card. A IA completa os demais campos. Enter gera e salva; Shift+Enter insere uma linha. Os cards salvos aparecem em **Criados agora**, onde podem ser editados ou excluídos. Falhas mantêm a entrada e confirmações podem ser repetidas sem duplicar cards enquanto o editor está aberto.
 
-## Criar e personalizar cards
+**Criar vários cards com IA** fica dentro de **Criar card**. Cole o material, organize as perguntas e confira o texto da frente de cada card. O material de apoio serve de contexto para a IA. Gere e revise as prévias antes de salvar. São aceitos até 40.000 caracteres e 50 entradas por fila. O rascunho fica no armazenamento da aba ao fechar o editor ou recarregar; a geração exige a página aberta e retomada após recarregar. Fechar a aba pode descartar o rascunho. Limites do provedor pausam ou aguardam antes de tentar novamente; não há chamadas reais de IA nos testes.
 
-Em um subgrupo, use **Criar card** e escolha:
+A confirmação do lote é atômica e idempotente. Salvar apenas os cards gerados encerra a fila e descarta os pendentes, conforme o aviso na tela. Exclusões individuais pedem confirmação; grupos só podem ser excluídos quando vazios.
 
-- **Preencher manualmente:** preencha os campos sem chamar a IA.
-- **Criar com IA:** forneça um assunto, pergunta, palavra ou conteúdo e pressione **Enter** (ou clique em **Criar card com IA**). A IA gera e salva um card diretamente, sem confirmação de prévia. O editor permanece aberto, limpa a entrada e posiciona o cursor para o próximo card. **Shift+Enter** insere uma nova linha. Edite ou exclua os cards depois na lista. Falhas preservam a entrada; repetir um salvamento após falha de conexão não gera nem duplica o card. A criação automática exige IA configurada. A edição/atualização de cards existentes continua usando prévia antes de confirmar alterações.
+## Compatibilidade dos grupos existentes
 
-A IA recebe o título, descrição e contexto do tema, o contexto específico do subgrupo e as instruções de todos os campos. Os campos controlam conteúdo, detalhamento, limite de caracteres, formato e obrigatoriedade. Código é exibido como texto, nunca executado.
+Os antigos subgrupos aparecem como grupos independentes, mantendo IDs, cards, modelos, cores e progresso. Por exemplo, Tecnologia → Python passa a aparecer como Python. As orientações herdadas do antigo tema são incluídas nas configurações do grupo. Ao editar, essas orientações tornam-se independentes sem alterar os outros grupos.
 
-Na criação rápida com IA, os cards salvos aparecem imediatamente em **Criados agora**, abaixo da entrada, em uma única coluna no computador e no celular, com cada novo card ao final da lista. As miniaturas mostram um resumo compacto do primeiro campo preenchido da frente e do verso, com texto limitado a poucas linhas. **Editar card**, em destaque, abre todos os campos para conferência e correção ali mesmo; **Excluir card** pede confirmação. Essas ações preservam a entrada do próximo card. As miniaturas representam os cards criados enquanto o editor está aberto; ao fechá-lo, eles continuam disponíveis na lista do subgrupo.
+Na primeira inicialização, uma migração com backup preserva temas antigos vazios criando um grupo utilizável para cada um. Nenhum card é movido ou regravado para essa adaptação. A estrutura histórica do SQLite e os endpoints antigos permanecem como compatibilidade interna. A interface usa `/study-groups` e `/study-statistics`, sem expor a hierarquia antiga.
 
-### Criar vários cards com IA
-
-No subgrupo, use **Criar vários cards com IA**, cole o material e clique em **Organizar perguntas**. São aceitos até 40.000 caracteres, com até 50 perguntas/assuntos por fila e 5.000 caracteres por entrada. Coloque cada pergunta em uma nova linha e suas respostas logo abaixo. A IA identifica os limites entre entradas; o sistema recorta o texto original sem reescrever nem descartar as respostas. Um cabeçalho comum, como o livro e capítulo, acompanha a geração de todos os cards. Confira a separação e edite/remova entradas antes de clicar em **Gerar cards**.
-
-A geração segue os campos do modelo: aproveita respostas fornecidas e complementa exemplos, dicas, explicações ou respostas ausentes. Complementos criados pela IA não devem ser atribuídos ao livro. Os cards são gerados individualmente, em sequência, para limitar o tamanho das respostas e permitir retomada. Cada prévia pode ser revisada, editada ou removida antes de **Salvar N cards**.
-
-Quando a Groq retorna limite (HTTP 429), a fila espera pelo menos 60 segundos, ou o prazo maior informado pelo provedor, e tenta novamente somente o item pendente. A contagem aparece na tela. Depois de cinco novas tentativas, ou quando o prazo informado supera dez minutos, a fila pausa para retomada manual, preservando o progresso. Limites diários também podem existir; um minuto não garante recuperação de toda quota. Falhas de conteúdo ficam marcadas para nova tentativa; falhas de rede ou mudança de contexto pausam a fila.
-
-**Pausar geração** interrompe a espera ou para após a requisição atual. O rascunho é guardado no armazenamento da aba, inclusive ao fechar o editor ou recarregar a página. A geração exige a página aberta e precisa ser retomada após recarregar. Fechar a aba pode descartar o rascunho. A organização em lote requer uma chave de IA configurada.
-
-O salvamento do lote é atômico: uma entrada inválida, duplicada ou com modelo antigo impede todo o lote. A confirmação pode ser repetida após falha de conexão sem duplicar cards. É possível salvar somente os cards já gerados, encerrando a fila e descartando os pendentes. A inicialização cria uma tabela auxiliar de confirmações, com backup da base existente antes dessa atualização.
-
-Nas **Configurações** do subgrupo é possível adicionar, remover e reordenar até 20 campos, selecionar frente/verso, texto/lista/código, fonte padrão/serifada/monoespaçada, tamanho e cores do texto e do fundo. Existe uma prévia visual. Mantenha ao menos um campo obrigatório na frente e outro no verso. As cores automáticas acompanham o tema claro ou escuro; cores personalizadas são mantidas como escolhidas.
-
-Cada card guarda uma cópia do modelo com que foi criado. Alterações de **fonte, tamanho, cor do texto e fundo** são aplicadas automaticamente aos cards existentes do mesmo subgrupo que tenham o campo com o mesmo identificador, incluindo os aprendidos. Conteúdo e progresso são preservados. Mudanças estruturais (campos, instruções e organização) continuam opcionais para cards antigos. Nos detalhes, **Editar card** mantém o modelo salvo; **Atualizar para o modelo atual** abre uma prévia com os campos compatíveis e informa quais serão removidos. Você pode completar a atualização manualmente ou gerar uma nova prévia com IA. Só salvar confirma a atualização; o progresso permanece.
+Links `/subgroups/<id>` redirecionam para os mesmos cards; links antigos de revisão continuam válidos. `/groups/<id>` e `/review` levam à biblioteca. A interface, os cards e a geração em lote usam `/study-groups`.
 
 ## Revisão
 
-As filas e listas pertencem a cada subgrupo. Não há quiz nesta versão. A revisão abre uma tela própria em `/review/<subgrupo>`, com o menu lateral oculto e sem rolagem da página. A sessão ocupa a largura disponível, mantendo o controle de tema e o botão de saída; ao sair, a navegação é restaurada. Clique no card para alternar entre pergunta e resposta. Conteúdos longos têm rolagem interna, preservando fontes e cores. Os controles ficam fixos na parte inferior. O X no canto superior direito encerra a sessão e volta ao ponto de entrada; as respostas já confirmadas continuam salvas. Sessões iniciadas em Meus temas voltam à biblioteca com o tema correspondente aberto; sessões abertas por link direto também retornam ali. Durante um salvamento, o X aguarda a confirmação da API.
+As filas e listas pertencem a cada grupo. Não há quiz nesta versão. A revisão abre uma tela própria em `/review/<grupo>`, com o menu lateral oculto e sem rolagem da página. A sessão ocupa a largura disponível, mantendo o controle de tema e o botão de saída; ao sair, a navegação é restaurada. Clique no card para alternar entre pergunta e resposta. Conteúdos longos têm rolagem interna, preservando fontes e cores. Os controles ficam fixos na parte inferior. O X no canto superior direito encerra a sessão e volta ao ponto de entrada; as respostas já confirmadas continuam salvas. Sessões iniciadas na biblioteca retornam à lista de grupos; sessões iniciadas no grupo ou por link direto retornam aos seus cards. Durante um salvamento, o X aguarda a confirmação da API.
 
 | Resposta | Próxima revisão |
 | --- | --- |
@@ -119,7 +105,7 @@ Sem chave, a geração entrega uma prévia marcada como demonstração. Preencha
 
 O frontend usa `http://127.0.0.1:8000`. Para outro endereço, configure `NEXT_PUBLIC_API_URL` em `frontend/.env.local`. O CORS permite as origens locais na porta 3000; outras origens podem ser configuradas em `CORS_ORIGINS`.
 
-O banco padrão fica em `backend/memoricks.db`, independentemente da pasta de execução. `DATABASE_URL` permite uma base SQLite alternativa. O sistema é local/pessoal, sem autenticação.
+O banco padrão fica em `backend/memoricks.db`, independentemente da pasta de execução. `DATABASE_URL` permite uma base SQLite alternativa. O modo local usa uma base ainda não migrada; bases com contas exigem autenticação Google.
 
 ## Migração e dados antigos
 
@@ -149,8 +135,6 @@ frontend/src/
   components/         Telas, editor, revisão e componentes compartilhados
   lib/                API tipada, carregamento, datas, idiomas e tema
 ```
-
-As rotas antigas `/language`, `/ai` e `/active` redirecionam para o início. `/mastered` leva a Meus temas e `/profile` leva a Configurações. Links antigos de revisão em `/subgroups/<id>?view=review` abrem a nova tela dedicada. As APIs antigas `/terms/*` foram substituídas; o quiz foi removido do frontend e do backend.
 
 ## Verificação
 

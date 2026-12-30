@@ -5,18 +5,15 @@ const BASE = "http://127.0.0.1:8100";
 test("dashboard, navigation, statistics filters and settings use real data", async ({ page, request }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const group = await (await request.post(BASE + "/groups", { data: {
-    title: "Estudos " + crypto.randomUUID().slice(0, 6), description: "Conceitos para o dia a dia.", context: "", color: "#85a5ff",
+  const group = await (await request.post(BASE + "/study-groups", { data: {
+    title: "Fundamentos " + crypto.randomUUID().slice(0, 6),
+    description: "Conceitos para o dia a dia.",
   } })).json();
-  const presets = await (await request.get(BASE + "/templates")).json();
-  const template = presets[0].template;
-  const subgroup = await (await request.post(BASE + `/groups/${group.id}/subgroups`, { data: {
-    title: "Fundamentos", description: "", context: "", template,
-  } })).json();
+  const { template } = group;
   for (let i = 0; i < 2; i++) {
-    let card = await (await request.post(BASE + `/subgroups/${subgroup.id}/cards`, { data: {
+    let card = await (await request.post(BASE + `/study-groups/${group.id}/cards`, { data: {
       text: "Conceito " + i, values: Object.fromEntries(template.fields.map((field: { id: string }) => [field.id, "Um conceito para aprender."])),
-      template_version: subgroup.template_version, source: "manual",
+      template_version: group.template_version, source: "manual",
     } })).json();
     if (i === 0) {
       card = await (await request.post(BASE + `/cards/${card.id}/review`, { data: { action: "easy", version: card.version } })).json();
@@ -26,14 +23,14 @@ test("dashboard, navigation, statistics filters and settings use real data", asy
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /cards para revisar/ })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Navegação principal", exact: true });
-  await expect(nav.getByRole("link")).toHaveText(["Início", "Meus temas", "Estatísticas", "Configurações"]);
+  await expect(nav.getByRole("link")).toHaveText(["Início", "Meus grupos", "Estatísticas", "Configurações"]);
   await expect(page.getByRole("button", { name: /Novo tema|Criar|Editar/ })).toHaveCount(0);
   await page.screenshot({ path: "test-results/dashboard-desktop.png", fullPage: true });
   await nav.getByRole("link", { name: "Estatísticas" }).click();
   await page.getByRole("combobox", { name: "Grupo", exact: true }).selectOption(String(group.id));
   await expect(page.locator(".metrics")).toContainText("Cards no total");
   await expect(page.locator(".metrics strong")).toHaveText(["2", "1", "1", "1"]);
-  await page.getByRole("combobox", { name: "Subgrupo", exact: true }).selectOption(String(subgroup.id));
+
   await page.getByRole("combobox", { name: "Período dos gráficos", exact: true }).selectOption("7");
   await expect(page.getByRole("slider", { name: /Consultar dia/ })).toHaveAttribute("max", "6");
   await page.getByRole("slider").focus();
@@ -42,7 +39,7 @@ test("dashboard, navigation, statistics filters and settings use real data", asy
   await expect(page.locator(".metrics strong")).toHaveText(["2", "1", "1", "1"]);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/statistics-desktop.png", fullPage: true });
-  const allTimeResponse = page.waitForResponse((response) => response.url().includes("/statistics?") && response.url().includes("days=all"));
+  const allTimeResponse = page.waitForResponse((response) => response.url().includes("/study-statistics?") && response.url().includes("days=all"));
   await page.getByRole("combobox", { name: "Período dos gráficos", exact: true }).selectOption("all");
   const allTime = await (await allTimeResponse).json();
   await expect(page.getByRole("slider")).toHaveAttribute("max", String(allTime.period.days - 1));
@@ -50,8 +47,6 @@ test("dashboard, navigation, statistics filters and settings use real data", asy
   await expect(page.locator(".metrics strong")).toHaveText(["2", "1", "1", "1"]);
   await page.getByRole("button", { name: "Limpar filtros", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Grupo", exact: true })).toHaveValue("");
-  await expect(page.getByRole("combobox", { name: "Subgrupo", exact: true })).toHaveValue("");
-  await expect(page.getByRole("combobox", { name: "Subgrupo", exact: true })).toBeDisabled();
   await expect(page.getByRole("combobox", { name: "Período dos gráficos", exact: true })).toHaveValue("30");
   await expect(page.getByRole("slider")).toHaveValue("29");
   await page.getByRole("slider").press("Home");

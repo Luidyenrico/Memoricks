@@ -26,26 +26,27 @@ def validated(template, values):
         raise HTTPException(422, str(error)) from error
 
 
-def template_is_current(subgroup, version):
-    if version != subgroup.template_version:
+def template_is_current(group, version):
+    if version != group.template_version:
         raise HTTPException(
             409,
-            "O modelo deste subgrupo mudou. Reabra o editor para usar os campos atuais.",
+            {"code": "template_changed", "message": "O modelo deste grupo mudou. Reabra o editor para usar os campos atuais."},
         )
 
 
-@router.get("/subgroups/{subgroup_id}/cards")
+@router.get("/subgroups/{group_id}/cards", include_in_schema=False)
+@router.get("/study-groups/{group_id}/cards")
 def list_cards(
-    subgroup_id: int,
+    group_id: int,
     status: Literal["active", "mastered", "pending", "all"] = "active",
     q: str = Query(default="", max_length=5000),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=30, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    crud.get_or_404(db, models.Subgroup, subgroup_id)
+    crud.get_or_404(db, models.Subgroup, group_id)
     card = models.Card
-    conditions = [card.subgroup_id == subgroup_id]
+    conditions = [card.subgroup_id == group_id]
     if status == "mastered":
         conditions.append(card.mastered.is_(True))
     elif status != "all":
@@ -76,46 +77,55 @@ def list_cards(
     }
 
 
-@router.post("/subgroups/{subgroup_id}/generate")
+@router.post("/subgroups/{group_id}/generate", include_in_schema=False)
+@router.post("/study-groups/{group_id}/generate")
 async def generate_preview(
-    subgroup_id: int, payload: schemas.GenerationInput, db: Session = Depends(get_db)
+    group_id: int, payload: schemas.GenerationInput, db: Session = Depends(get_db)
 ):
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
-    group = crud.get_or_404(db, models.Group, subgroup.group_id)
+    return await preview_for_group(group_id, payload, db)
+
+
+def generation_context(db, group_id):
+    group = crud.get_or_404(db, models.Subgroup, group_id)
+    former_theme = crud.get_or_404(db, models.Group, group.group_id)
+    return group, former_theme, crud.study_context_version(group, former_theme)
+
+
+async def preview_for_group(group_id, payload, db, expected_version=None):
+    group, former_theme, context_version = generation_context(db, group_id)
+    if expected_version is not None and context_version != expected_version:
+        raise HTTPException(409, "O grupo mudou desde que esta fila foi organizada. Atualize a fila para continuar.")
     profile = crud.get_or_create_profile(db)
     context = {
-        key: deepcopy(getattr(subgroup, key))
-        for key in ("title", "description", "context", "template")
+        "title": group.title,
+        "description": "\n\n".join(part for part in (former_theme.description, group.description) if part),
+        "context": crud.study_context(group, former_theme),
+        "template": deepcopy(group.template),
     }
-    group_context = crud.group_fields(group)
     common_context = getattr(payload, "common_context", "")
+    front_text = getattr(payload, "front_text", None)
     if common_context:
         context["context"] += "\nContexto do material enviado: " + common_context
-    version, group_version, template_version = (
-        subgroup.version,
-        group.version,
-        subgroup.template_version,
-    )
-    group_id, native = group.id, language_name(profile.native_language)
+    template_version, native = group.template_version, language_name(profile.native_language)
     # Release the read transaction while waiting on the provider.
     db.rollback()
     try:
         values, source = await generate_card(
-            payload.text, group_context, context, native
+            payload.text, context, native, front_text=front_text
         )
     except GenerationRateLimit as error:
         raise HTTPException(429, {"message": str(error), "retry_after": error.retry_after}) from error
     except ContentGenerationError as error:
         raise HTTPException(502, str(error)) from error
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
-    group = crud.get_or_404(db, models.Group, group_id)
-    if subgroup.version != version or group.version != group_version:
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    if generation_context(db, group_id)[2] != context_version:
         raise HTTPException(
             409,
             "O contexto ou modelo mudou durante a geração. Gere novamente para usar as configurações atuais.",
         )
     return {
-        "text": payload.text,
+        "text": front_text if front_text is not None else payload.text,
         "values": values,
         "template": context["template"],
         "template_version": template_version,
@@ -123,54 +133,66 @@ async def generate_preview(
     }
 
 
-@router.post("/subgroups/{subgroup_id}/batch-plan")
-async def batch_plan(subgroup_id: int, payload: schemas.BatchPlanInput, db: Session = Depends(get_db)):
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
-    group = crud.get_or_404(db, models.Group, subgroup.group_id)
-    versions = {"subgroup_version": subgroup.version, "group_version": group.version}
+async def plan_batch_content(payload, db):
     db.rollback()
     try:
-        plan = await plan_cards(payload.text)
+        return await plan_cards(payload.text)
     except GenerationRateLimit as error:
         raise HTTPException(429, {"message": str(error), "retry_after": error.retry_after}) from error
     except ContentGenerationError as error:
         raise HTTPException(502, str(error)) from error
-    return {**plan, **versions}
 
 
-@router.post("/subgroups/{subgroup_id}/batch-generate")
-async def batch_generate(subgroup_id: int, payload: schemas.BatchGenerationInput, db: Session = Depends(get_db)):
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
-    group = crud.get_or_404(db, models.Group, subgroup.group_id)
-    if subgroup.version != payload.subgroup_version or group.version != payload.group_version:
-        raise HTTPException(409, "O contexto ou modelo mudou. Salve as prévias compatíveis ou inicie uma nova fila com o contexto atual.")
-    return await generate_preview(subgroup_id, payload, db)
+@router.post("/study-groups/{group_id}/batch-plan")
+async def batch_plan(group_id: int, payload: schemas.BatchPlanInput, db: Session = Depends(get_db)):
+    _, _, context_version = generation_context(db, group_id)
+    return {**await plan_batch_content(payload, db), "context_version": context_version}
 
 
-@router.post("/subgroups/{subgroup_id}/cards/batch", status_code=201)
-def save_batch(subgroup_id: int, payload: schemas.BatchSaveInput, db: Session = Depends(get_write_db)):
-    digest = hashlib.sha256(json.dumps({"subgroup": subgroup_id, "cards": [c.model_dump() for c in payload.cards]}, sort_keys=True).encode()).hexdigest()
+@router.post("/study-groups/{group_id}/batch-generate")
+async def batch_generate(group_id: int, payload: schemas.BatchGenerationInput, db: Session = Depends(get_db)):
+    return await preview_for_group(group_id, payload, db, expected_version=payload.context_version)
+
+
+@router.post("/subgroups/{group_id}/batch-plan", include_in_schema=False)
+async def legacy_batch_plan(group_id: int, payload: schemas.BatchPlanInput, db: Session = Depends(get_db)):
+    group, former_theme, _ = generation_context(db, group_id)
+    versions = {"subgroup_version": group.version, "group_version": former_theme.version}
+    return {**await plan_batch_content(payload, db), **versions}
+
+
+@router.post("/subgroups/{group_id}/batch-generate", include_in_schema=False)
+async def legacy_batch_generate(group_id: int, payload: schemas.LegacyBatchGenerationInput, db: Session = Depends(get_db)):
+    expected_version = f"{payload.subgroup_version}:{payload.group_version}"
+    return await preview_for_group(group_id, payload, db, expected_version=expected_version)
+
+
+@router.post("/subgroups/{group_id}/cards/batch", status_code=201, include_in_schema=False)
+@router.post("/study-groups/{group_id}/cards/batch", status_code=201)
+def save_batch(group_id: int, payload: schemas.BatchSaveInput, db: Session = Depends(get_write_db)):
+    # Keep the digest format so an interrupted confirmation remains retryable after updating.
+    digest = hashlib.sha256(json.dumps({"subgroup": group_id, "cards": [c.model_dump() for c in payload.cards]}, sort_keys=True).encode()).hexdigest()
     receipt_id = hashlib.sha256(f"{db.info.get('user_id')}:{payload.request_id}".encode()).hexdigest() if db.info.get("user_id") else payload.request_id
     receipt = db.get(models.BatchReceipt, receipt_id)
     if receipt:
         if receipt.payload_hash != digest:
             raise HTTPException(409, "Esta confirmação já foi usada para outro conteúdo. Reabra o lote.")
         saved = db.scalars(select(models.Card).where(
-            models.Card.subgroup_id == subgroup_id,
+            models.Card.subgroup_id == group_id,
             models.Card.input_key.in_([normalize_term(c.text).casefold() for c in payload.cards]),
         )).all()
         return {"count": receipt.count, "cards": [schemas.CardResponse.model_validate(c) for c in saved]}
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
+    group = crud.get_or_404(db, models.Subgroup, group_id)
     keys = set()
     prepared = []
     for index, draft in enumerate(payload.cards, 1):
-        template_is_current(subgroup, draft.template_version)
+        template_is_current(group, draft.template_version)
         key = normalize_term(draft.text).casefold()
-        if key in keys or db.scalar(select(models.Card.id).where(models.Card.subgroup_id == subgroup_id, models.Card.input_key == key)):
-            raise HTTPException(409, f"Card {index}: entrada repetida neste lote ou já existente no subgrupo. Edite ou remova a prévia. Nenhum card do lote foi salvo.")
+        if key in keys or db.scalar(select(models.Card.id).where(models.Card.subgroup_id == group_id, models.Card.input_key == key)):
+            raise HTTPException(409, f"Card {index}: entrada repetida neste lote ou já existente no grupo. Edite ou remova a prévia. Nenhum card do lote foi salvo.")
         keys.add(key)
-        prepared.append(models.Card(subgroup_id=subgroup_id, text=draft.text, input_key=key,
-            values=validated(subgroup.template, draft.values), template=deepcopy(subgroup.template),
+        prepared.append(models.Card(subgroup_id=group_id, text=draft.text, input_key=key,
+            values=validated(group.template, draft.values), template=deepcopy(group.template),
             template_version=draft.template_version, source=draft.source))
     db.add_all(prepared)
     db.add(models.BatchReceipt(request_id=receipt_id, payload_hash=digest, count=len(prepared)))
@@ -178,23 +200,20 @@ def save_batch(subgroup_id: int, payload: schemas.BatchSaveInput, db: Session = 
     return {"count": len(prepared), "cards": [schemas.CardResponse.model_validate(c) for c in prepared]}
 
 
-@router.post(
-    "/subgroups/{subgroup_id}/cards",
-    response_model=schemas.CardResponse,
-    status_code=201,
-)
+@router.post("/subgroups/{group_id}/cards", response_model=schemas.CardResponse, status_code=201, include_in_schema=False)
+@router.post("/study-groups/{group_id}/cards", response_model=schemas.CardResponse, status_code=201)
 def create_card(
-    subgroup_id: int, payload: schemas.CardInput, db: Session = Depends(get_write_db)
+    group_id: int, payload: schemas.CardInput, db: Session = Depends(get_write_db)
 ):
-    subgroup = crud.get_or_404(db, models.Subgroup, subgroup_id)
-    template_is_current(subgroup, payload.template_version)
+    group = crud.get_or_404(db, models.Subgroup, group_id)
+    template_is_current(group, payload.template_version)
     card = models.Card(
-        subgroup_id=subgroup_id,
+        subgroup_id=group_id,
         text=payload.text,
         input_key=normalize_term(payload.text).casefold(),
-        values=validated(subgroup.template, payload.values),
-        template=deepcopy(subgroup.template),
-        template_version=subgroup.template_version,
+        values=validated(group.template, payload.values),
+        template=deepcopy(group.template),
+        template_version=group.template_version,
         source=payload.source,
     )
     db.add(card)

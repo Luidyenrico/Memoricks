@@ -114,14 +114,13 @@ function TimelineCharts({ data }: { data: StatisticsData }) {
 export default function StatisticsScreen() {
   const [days, setDays] = useState<StatisticsPeriod>(30);
   const [groupId, setGroupId] = useState("");
-  const [subgroupId, setSubgroupId] = useState("");
   const [resetRevision, setResetRevision] = useState(0);
   const [groups, setGroups] = useState<StatisticsGroup[]>([]);
   const loader = useCallback(async () => {
-    const data = await fetchStatistics(days, groupId, subgroupId);
+    const data = await fetchStatistics(days, groupId);
     setGroups(data.groups);
     return data;
-  }, [days, groupId, subgroupId]);
+  }, [days, groupId]);
   const { data, error, reload } = useResource(loader);
   const selectedGroup = groups.find((group) => String(group.id) === groupId);
 
@@ -131,27 +130,27 @@ export default function StatisticsScreen() {
         <div><p className="eyebrow">SEU APRENDIZADO</p><h1>Estatísticas</h1><p className="lead">Acompanhe seu progresso e descubra onde concentrar seus estudos.</p></div>
       </div>
       <div className="statistics-filters" aria-label="Filtros de estatísticas">
-        <label>Grupo<select value={groupId} onChange={(event) => { setGroupId(event.target.value); setSubgroupId(""); }}><option value="">Todos os grupos</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
-        <label>Subgrupo<select value={subgroupId} disabled={!groupId} onChange={(event) => setSubgroupId(event.target.value)}><option value="">Todos os subgrupos</option>{selectedGroup?.subgroups.map((subgroup) => <option key={subgroup.id} value={subgroup.id}>{subgroup.title}</option>)}</select></label>
+        <label>Grupo<select value={groupId} onChange={(event) => { setGroupId(event.target.value);  }}><option value="">Todos os grupos</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
+
         <label>Período dos gráficos<select value={days} onChange={(event) => setDays(event.target.value === "all" ? "all" : Number(event.target.value))}>{[7, 30, 90, 365].map((value) => <option key={value} value={value}>Últimos {value} dias</option>)}<option value="all">Desde o início</option></select></label>
         <button type="button" className="button secondary statistics-clear" onClick={() => {
           setGroupId("");
-          setSubgroupId("");
+
           setDays(30);
           setResetRevision((value) => value + 1);
         }}>Limpar filtros</button>
       </div>
       {!data ? <Loading error={error} retry={reload} /> : <>
-        <div className="statistics-current"><h2>Situação atual</h2><span className="muted">{selectedGroup?.title || "Todos os grupos"}{subgroupId ? ` / ${selectedGroup?.subgroups.find((item) => String(item.id) === subgroupId)?.title || ""}` : ""}</span></div>
+        <div className="statistics-current"><h2>Situação atual</h2><span className="muted">{selectedGroup?.title || "Todos os grupos"}</span></div>
         <Metrics stats={data.summary} />
-        <TimelineCharts key={`${days}-${groupId}-${subgroupId}-${resetRevision}`} data={data} />
+        <TimelineCharts key={`${days}-${groupId}-${resetRevision}`} data={data} />
         <section className="statistics-panel statistics-distribution">
           <div className="statistics-panel-heading">
-            <div><h2>Distribuição por {data.distribution_level === "groups" ? "grupo" : "subgrupo"}</h2><p>{data.distribution_level === "groups" ? "Selecione um grupo para detalhar seus subgrupos." : "Compare o progresso dos seus subgrupos."}</p></div>
+            <div><h2>Distribuição por grupo</h2><p>Compare os cards dos seus grupos.</p></div>
             <div className="statistics-legend"><span><i className="learned" /> Aprendidos</span><span><i className="created" /> Em estudo</span></div>
           </div>
-          {data.distribution.length === 0 ? <p className="statistics-empty">Seus temas aparecerão aqui quando você começar sua biblioteca.</p> : <div className="statistics-distribution-list">{data.distribution.map((item) => (
-            <button key={item.id} className="statistics-distribution-row" onClick={() => { if (data.distribution_level === "groups") { setGroupId(String(item.id)); setSubgroupId(""); } else { setSubgroupId(String(item.id)); } }} aria-label={`Ver estatísticas de ${item.title}: ${item.stats.total} cards, ${item.stats.learned} aprendidos, ${item.stats.pending} para revisar`}>
+          {data.distribution.length === 0 ? <p className="statistics-empty">Seus grupos aparecerão aqui quando você começar sua biblioteca.</p> : <div className="statistics-distribution-list">{data.distribution.map((item) => (
+            <button key={item.id} className="statistics-distribution-row" onClick={() => setGroupId(String(item.id))} aria-label={`Ver estatísticas de ${item.title}: ${item.stats.total} cards, ${item.stats.learned} aprendidos, ${item.stats.pending} para revisar`}>
               <span className="statistics-row-title"><i style={{ backgroundColor: item.color }} /><strong>{item.title}</strong><small>{item.stats.total} cards · {item.stats.pending} para revisar</small></span>
               <span className="statistics-row-progress"><span className="statistics-stacked-bar" aria-hidden="true"><i style={{ width: `${item.stats.percent}%` }} /><i style={{ width: `${item.stats.total ? 100 - item.stats.percent : 0}%` }} /></span><small>{item.stats.learned} aprendidos · {item.stats.active} em estudo</small></span>
               <span className="statistics-row-percent">{item.stats.percent}% <span aria-hidden="true">↗</span></span>

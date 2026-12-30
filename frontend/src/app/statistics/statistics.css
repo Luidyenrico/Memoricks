@@ -1,6 +1,6 @@
 .statistics-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 190px auto;
+  grid-template-columns: minmax(0, 1fr) 220px auto;
   gap: 14px;
   margin-bottom: 26px;
 }

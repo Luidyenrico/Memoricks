@@ -29,36 +29,24 @@ export interface Stats {
   attention: number;
   reviewable?: number;
 }
-export interface GroupInput {
-  title: string;
-  description: string;
-  context: string;
-  color: string;
-}
-export interface Group extends GroupInput {
+export interface StudyGroup {
   id: number;
-  version: number;
-  subgroup_count: number;
-  stats: Stats;
-}
-export interface SubgroupInput {
   title: string;
   description: string;
   context: string;
+  context_version: string;
   template: CardTemplate;
-}
-export interface Subgroup extends SubgroupInput {
-  id: number;
-  group_id: number;
   version: number;
   template_version: number;
   stats: Stats;
+  color: string;
+  parent_version: number;
 }
-export interface GroupDetail extends Group {
-  subgroups: Subgroup[];
-}
-export interface SubgroupDetail extends Subgroup {
-  group: GroupInput & { id: number; version: number };
+export interface StudyGroupInput {
+  title: string;
+  context?: string;
+  description?: string;
+  template?: CardTemplate;
 }
 export type Source = "manual" | "ai" | "demo";
 export interface CardDraft {
@@ -73,7 +61,6 @@ export interface Preview extends CardDraft {
 }
 export interface Card extends Omit<CardDraft, "source"> {
   id: number;
-  subgroup_id: number;
   template: CardTemplate;
   source: Source | "legacy";
   needs_attention: boolean;
@@ -88,23 +75,19 @@ export interface CardPage {
   items: Card[];
   total: number;
 }
-export interface Preset {
-  id: string;
-  title: string;
-  template: CardTemplate;
-}
-
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public retryAfter = 60) {
+  constructor(message: string, public status: number, public retryAfter = 60, public code?: string) {
     super(message);
   }
 }
 
-export interface BatchPlan {
-  entries: string[];
+export interface BatchContext {
   common_context: string;
-  subgroup_version: number;
-  group_version: number;
+  context_version: string;
+}
+
+export interface BatchPlan extends BatchContext {
+  entries: string[];
 }
 
 export async function request<T>(
@@ -135,11 +118,13 @@ export async function request<T>(
   if (!response.ok) {
     let message = "Não foi possível concluir a operação. Tente novamente.";
     let retryAfter = 60;
+    let code: string | undefined;
     try {
       const body = await response.json();
       if (typeof body.detail === "string") message = body.detail;
       else if (body.detail && typeof body.detail.message === "string") {
         message = body.detail.message;
+        if (typeof body.detail.code === "string") code = body.detail.code;
         if (Number.isFinite(body.detail.retry_after)) retryAfter = Math.max(60, body.detail.retry_after);
       }
       else if (Array.isArray(body.detail))
@@ -149,58 +134,42 @@ export async function request<T>(
     } catch {
       /* Keep a readable error if the server responds with HTML. */
     }
-    throw new ApiError(message, response.status, retryAfter);
+    throw new ApiError(message, response.status, retryAfter, code);
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
 export const api = {
+  studyGroups: () => request<StudyGroup[]>("/study-groups"),
+  studyGroup: (id: number) => request<StudyGroup>(`/study-groups/${id}`),
+  createStudyGroup: (data: StudyGroupInput) => request<StudyGroup>("/study-groups", "POST", data),
+  updateStudyGroup: (id: number, data: StudyGroupInput & { version: number; parent_version: number }) => request<StudyGroup>(`/study-groups/${id}`, "PUT", data),
+  updateCardLayout: (id: number, template: CardTemplate, version: number) =>
+    request<StudyGroup>(`/study-groups/${id}/template`, "PATCH", { template, version }),
+  deleteStudyGroup: (group: StudyGroup) => request<void>(`/study-groups/${group.id}?version=${group.version}`, "DELETE"),
   batchPlan: (id: number, text: string) =>
-    request<BatchPlan>(`/subgroups/${id}/batch-plan`, "POST", { text }),
-  batchGenerate: (id: number, text: string, plan: BatchPlan) =>
-    request<Preview>(`/subgroups/${id}/batch-generate`, "POST", {
-      text, subgroup_version: plan.subgroup_version, group_version: plan.group_version,
-      common_context: plan.common_context,
-    }),
+    request<BatchPlan>(`/study-groups/${id}/batch-plan`, "POST", { text }),
+  generateBatchCard: (id: number, data: BatchContext & { text: string; front_text: string }) =>
+    request<Preview>(`/study-groups/${id}/batch-generate`, "POST", data),
   saveBatch: (id: number, request_id: string, cards: CardDraft[]) =>
-    request<{ count: number; cards: Card[] }>(`/subgroups/${id}/cards/batch`, "POST", { request_id, cards }),
+    request<{ count: number; cards: Card[] }>(`/study-groups/${id}/cards/batch`, "POST", { request_id, cards }),
   reviewShortcuts: () =>
     request<
       {
         id: number;
         title: string;
-        group_title: string;
         color: string;
         stats: Stats;
       }[]
     >("/review-shortcuts"),
-  groups: () => request<Group[]>("/groups"),
-  group: (id: number) => request<GroupDetail>(`/groups/${id}`),
-  createGroup: (data: GroupInput) => request<Group>("/groups", "POST", data),
-  updateGroup: (id: number, data: GroupInput & { version: number }) =>
-    request<GroupDetail>(`/groups/${id}`, "PUT", data),
-  deleteGroup: (group: Group) =>
-    request<void>(`/groups/${group.id}?version=${group.version}`, "DELETE"),
-  subgroup: (id: number) => request<SubgroupDetail>(`/subgroups/${id}`),
-  createSubgroup: (groupId: number, data: SubgroupInput) =>
-    request<Subgroup>(`/groups/${groupId}/subgroups`, "POST", data),
-  updateSubgroup: (id: number, data: SubgroupInput & { version: number }) =>
-    request<SubgroupDetail>(`/subgroups/${id}`, "PUT", data),
-  deleteSubgroup: (subgroup: Subgroup) =>
-    request<void>(
-      `/subgroups/${subgroup.id}?version=${subgroup.version}`,
-      "DELETE",
-    ),
-  templates: (language = "en") =>
-    request<Preset[]>(`/templates?language=${encodeURIComponent(language)}`),
   cards: (id: number, status = "active", q = "", offset = 0, limit = 30) =>
     request<CardPage>(
-      `/subgroups/${id}/cards?${new URLSearchParams({ status, q, offset: String(offset), limit: String(limit) })}`,
+      `/study-groups/${id}/cards?${new URLSearchParams({ status, q, offset: String(offset), limit: String(limit) })}`,
     ),
   generate: (id: number, text: string) =>
-    request<Preview>(`/subgroups/${id}/generate`, "POST", { text }),
+    request<Preview>(`/study-groups/${id}/generate`, "POST", { text }),
   createCard: (id: number, data: CardDraft) =>
-    request<Card>(`/subgroups/${id}/cards`, "POST", data),
+    request<Card>(`/study-groups/${id}/cards`, "POST", data),
   updateCard: (
     id: number,
     data: CardDraft & { version: number; use_current_template: boolean },

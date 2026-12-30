@@ -7,7 +7,7 @@ import {
   CardTemplate,
   Preview,
   Source,
-  SubgroupDetail,
+  StudyGroup,
 } from "@/lib/api";
 import Modal from "./Modal";
 import { CardContent, CardFields } from "./CardContent";
@@ -16,22 +16,24 @@ import RecentCreatedCard from "./RecentCreatedCard";
 import "./quick-cards.css";
 
 export default function CardEditor({
-  subgroup,
+  group,
   card,
   upgrade = false,
   onClose,
   onSaved,
+  onBatch,
 }: {
-  subgroup: SubgroupDetail;
+  group: StudyGroup;
   card?: Card;
   upgrade?: boolean;
   onClose: () => void;
+  onBatch?: () => void;
   onSaved: (keepOpen?: boolean) => void;
 }) {
-  const initialTemplate = card && !upgrade ? card.template : subgroup.template;
+  const initialTemplate = card && !upgrade ? card.template : group.template;
   const [template, setTemplate] = useState<CardTemplate>(initialTemplate);
   const [templateVersion, setTemplateVersion] = useState(
-    card && !upgrade ? card.template_version : subgroup.template_version,
+    card && !upgrade ? card.template_version : group.template_version,
   );
   const [text, setText] = useState(card?.text || "");
   const [values, setValues] = useState<Record<string, string>>(
@@ -72,7 +74,7 @@ export default function CardEditor({
   function input(value: string) {
     setText(value);
     if (mode === "ai") setReady(false);
-    const first = template.fields.find((field) => field.side === "front");
+    const first = template.fields.find((field) => field.side === "front" && field.required);
     if (first && (!values[first.id] || values[first.id] === text))
       setValues({ ...values, [first.id]: value });
   }
@@ -86,13 +88,13 @@ export default function CardEditor({
   }
   async function generate() {
     if (!text.trim()) {
-      setError("Informe uma pergunta, assunto ou conteúdo para gerar.");
+      setError("Digite o texto da frente do card.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      applyPreview(await api.generate(subgroup.id, text));
+      applyPreview(await api.generate(group.id, text));
     } catch (error) {
       setError((error as Error).message);
     } finally {
@@ -108,13 +110,13 @@ export default function CardEditor({
     try {
       let confirmation = pending;
       if (!confirmation) {
-        const preview = await api.generate(subgroup.id, text.trim());
+        const preview = await api.generate(group.id, text.trim());
         if (preview.source !== "ai") throw new Error("Configure a IA para criar automaticamente ou preencha o card manualmente.");
         confirmation = { id: crypto.randomUUID(), preview };
         setPending(confirmation);
       }
       const { preview } = confirmation;
-      const result = await api.saveBatch(subgroup.id, confirmation.id, [{
+      const result = await api.saveBatch(group.id, confirmation.id, [{
         text: preview.text, values: preview.values,
         template_version: preview.template_version, source: preview.source,
       }]);
@@ -139,7 +141,7 @@ export default function CardEditor({
     event.preventDefault();
     if (quickCreate) { await createWithAI(); return; }
     if (!ready || busy) return;
-    const frontField = template.fields.find((field) => field.side === "front");
+    const frontField = template.fields.find((field) => field.side === "front" && field.required);
     const cardText = text.trim() || (frontField ? values[frontField.id]?.trim() || "" : "");
     if (!cardText) {
       setError("Preencha o primeiro campo da frente do card.");
@@ -155,7 +157,7 @@ export default function CardEditor({
           version: card.version,
           use_current_template: upgrading,
         });
-      else await api.createCard(subgroup.id, data);
+      else await api.createCard(group.id, data);
       onSaved();
     } catch (error) {
       setError((error as Error).message);
@@ -168,7 +170,7 @@ export default function CardEditor({
       <div className="spread">
         <div>
           <p className="eyebrow">
-            {subgroup.group.title} / {subgroup.title}
+            {group.title}
           </p>
           <h2 id="card-editor-title">
             {card
@@ -215,9 +217,10 @@ export default function CardEditor({
               Criar com IA
             </button>
           </div>
+          {!card && onBatch && <button type="button" className="text-button" onClick={onBatch}>Criar vários cards com IA</button>}
           {mode === "ai" && (
             <label>
-              Digite o termo, palavra, pergunta ou assunto para a criação do card:
+              Texto da frente do card
               <textarea
                 ref={inputRef}
                 readOnly={!!pending}
@@ -232,19 +235,18 @@ export default function CardEditor({
                     if (!event.repeat) void createWithAI();
                   }
                 }}
-                placeholder={'Ex.: "May I have a coffee please?"\nEx.: "Função list comprehension em Python"\nEx.: "Quem foi o presidente do Brasil em 1998?"\nEx.: "a² = b² + c²"'}
+                placeholder={'Ex.: yield\nEx.: May I have a coffee, please?\nEx.: O que é uma lista em Python?'}
               />
             </label>
           )}
-          {quickCreate && <p className="notice">Enter gera e salva o card automaticamente. Shift+Enter insere uma nova linha. Você pode editar ou excluir o card depois.</p>}
+          {quickCreate && <p className="notice">O texto digitado vai para a frente. Pressione Enter para a IA gerar a resposta e salvar o card. Use Shift+Enter para inserir uma nova linha.</p>}
           {quickCreate && pending && <p className="notice">Confirmando o salvamento. Se ocorreu uma falha de conexão, pressione Enter para tentar novamente sem gerar ou duplicar o card.</p>}
           {notice && <p role="status" className="notice success">{notice}</p>}
           {mode === "ai" && !quickCreate && (
             <div className="generation-panel">
               <p>
-                A IA usa o contexto de <strong>{subgroup.group.title}</strong>,
-                as instruções de <strong>{subgroup.title}</strong> e o modelo
-                atual para gerar um único card.
+                A IA usa as orientações de <strong>{group.title}</strong> e o modelo
+                atual para completar o card a partir do texto da frente.
               </p>
               <button
                 type="button"

@@ -14,10 +14,17 @@ const sample = (field: CardField) =>
 export default function TemplateEditor({
   value,
   onChange,
+  side,
+  onSideChange,
 }: {
   value: CardTemplate;
   onChange: (template: CardTemplate) => void;
+  side: CardField["side"];
+  onSideChange: (side: CardField["side"]) => void;
 }) {
+  const visibleFields = value.fields.filter(field => field.side === side);
+  const mainFront = value.fields.find(field => field.side === "front" && field.required)?.id;
+
   function update(id: string, changes: Partial<CardField>) {
     onChange({
       fields: value.fields.map((field) =>
@@ -25,12 +32,11 @@ export default function TemplateEditor({
       ),
     });
   }
-  function move(index: number, step: number) {
+  function move(id: string, neighborId: string) {
     const fields = [...value.fields];
-    [fields[index], fields[index + step]] = [
-      fields[index + step],
-      fields[index],
-    ];
+    const index = fields.findIndex(field => field.id === id);
+    const neighbor = fields.findIndex(field => field.id === neighborId);
+    [fields[index], fields[neighbor]] = [fields[neighbor], fields[index]];
     onChange({ fields });
   }
   function add() {
@@ -41,7 +47,7 @@ export default function TemplateEditor({
           id: "field_" + crypto.randomUUID().replaceAll("-", ""),
           label: "Novo campo",
           instructions: "",
-          side: "back",
+          side,
           format: "text",
           required: false,
           length: "medium",
@@ -57,14 +63,12 @@ export default function TemplateEditor({
   return (
     <div className="template-grid">
       <div className="form-stack">
-        {value.fields.map((field, index) => (
+        {visibleFields.map((field, index) => (
           <details className="field-editor" key={field.id}>
             <summary>
               <span className="field-number">{index + 1}</span>
               <strong>{field.label || "Sem nome"}</strong>
-              <span className="tag">
-                {field.side === "front" ? "Frente" : "Verso"}
-              </span>
+              {field.id === mainFront && <span className="tag">Texto digitado</span>}
             </summary>
             <div className="form-stack">
               <label>
@@ -78,7 +82,7 @@ export default function TemplateEditor({
                   }
                 />
               </label>
-              <label>
+              {field.id === mainFront ? <p className="muted">Este campo recebe a palavra ou pergunta digitada ao criar o card com IA.</p> : <label>
                 O que a IA deve colocar aqui?
                 <textarea
                   value={field.instructions}
@@ -89,17 +93,17 @@ export default function TemplateEditor({
                     update(field.id, { instructions: event.target.value })
                   }
                 />
-              </label>
+              </label>}
               <div className="form-row">
                 <label>
                   Lado
                   <select
                     value={field.side}
-                    onChange={(event) =>
-                      update(field.id, {
-                        side: event.target.value as CardField["side"],
-                      })
-                    }
+                    onChange={(event) => {
+                      const targetSide = event.target.value as CardField["side"];
+                      update(field.id, { side: targetSide });
+                      onSideChange(targetSide);
+                    }}
                   >
                     <option value="front">Frente</option>
                     <option value="back">Verso</option>
@@ -125,7 +129,7 @@ export default function TemplateEditor({
                 </label>
               </div>
               <div className="form-row">
-                <label>
+                {field.id !== mainFront && <label>
                   Detalhamento
                   <select
                     value={field.length}
@@ -141,7 +145,7 @@ export default function TemplateEditor({
                       Detalhado · até 4 parágrafos
                     </option>
                   </select>
-                </label>
+                </label>}
                 <label>
                   Limite de caracteres
                   <input
@@ -248,15 +252,15 @@ export default function TemplateEditor({
                     className="button small secondary"
                     type="button"
                     disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    onClick={() => move(field.id, visibleFields[index - 1].id)}
                   >
                     ↑ Subir
                   </button>
                   <button
                     className="button small secondary"
                     type="button"
-                    disabled={index === value.fields.length - 1}
-                    onClick={() => move(index, 1)}
+                    disabled={index === visibleFields.length - 1}
+                    onClick={() => move(field.id, visibleFields[index + 1].id)}
                   >
                     ↓ Descer
                   </button>
@@ -285,31 +289,21 @@ export default function TemplateEditor({
           disabled={value.fields.length >= 20}
           onClick={add}
         >
-          + Adicionar campo
+          {side === "front" ? "+ Adicionar campo na frente" : "+ Adicionar campo no verso"}
         </button>
         <p className="muted">
-          Mantenha um campo obrigatório na frente e outro no verso. A frente
-          apresenta a pergunta; o verso revela a resposta.
+          Mantenha pelo menos um campo obrigatório na frente e outro no verso.
         </p>
       </div>
       <aside className="template-preview">
-        <p className="eyebrow">PRÉVIA DO MODELO</p>
-        <p className="muted">
-          Conteúdo ilustrativo. Confira a leitura das cores no tema claro e
-          escuro.
-        </p>
-        {(["front", "back"] as const).map((side) => (
-          <div key={side} className="preview-face">
-            <span className="tag">{side === "front" ? "Frente" : "Verso"}</span>
-            <CardContent
-              template={value}
-              values={Object.fromEntries(
-                value.fields.map((field) => [field.id, sample(field)]),
-              )}
-              side={side}
-            />
-          </div>
-        ))}
+        <h3>{side === "front" ? "Prévia da frente" : "Prévia do verso"}</h3>
+        <div className="preview-face">
+          <CardContent
+            template={value}
+            values={Object.fromEntries(visibleFields.map(field => [field.id, sample(field)]))}
+            side={side}
+          />
+        </div>
       </aside>
     </div>
   );

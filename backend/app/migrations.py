@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, select, text
 from .database import Base, engine
 from . import models
 from .content import is_reviewable, normalize_term, parse_content
@@ -209,6 +209,33 @@ def initialize_database():
             {"name": MIGRATION},
         )
     initialize_accounts()
+
+
+def initialize_direct_groups():
+    """Preserve empty legacy themes as directly usable study groups.
+
+    Existing subgroups already contain the cards and keep their IDs. No card,
+    template snapshot, ownership or scheduling data needs to be rewritten.
+    """
+    name = "direct_study_groups_v1"
+    with engine.connect() as connection:
+        if connection.execute(text("SELECT 1 FROM schema_migrations WHERE name=:name"), {"name": name}).first():
+            return
+    backup_database()
+    with engine.begin() as connection:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        if connection.execute(text("SELECT 1 FROM schema_migrations WHERE name=:name"), {"name": name}).first():
+            return
+        parents = connection.execute(select(models.Group.__table__).where(
+            ~models.Group.id.in_(select(models.Subgroup.group_id))
+        )).mappings().all()
+        for parent in parents:
+            connection.execute(models.Subgroup.__table__.insert().values(
+                group_id=parent["id"], title=parent["title"],
+                description=parent["description"], context="",
+                template=starter_template("general"),
+            ))
+        connection.execute(text("INSERT INTO schema_migrations (name) VALUES (:name)"), {"name": name})
 
 
 def initialize_accounts():

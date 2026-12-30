@@ -10,8 +10,9 @@ import os
 from pathlib import Path
 import sqlite3
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 TEMP = tempfile.TemporaryDirectory(prefix="memoricks-v3-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(TEMP.name).as_posix()}/test.db"
@@ -35,10 +36,10 @@ CONTENT = {
 }
 
 
-async def fake_generation(entry, group, subgroup, language):
+async def fake_generation(entry, group, language, *, front_text=None):
     return {
-        field["id"]: entry if field["side"] == "front" else "Uma resposta correta."
-        for field in subgroup["template"]["fields"]
+        field["id"]: (front_text or entry) if field["side"] == "front" else "Uma resposta correta."
+        for field in group["template"]["fields"]
     }, "ai"
 
 
@@ -144,6 +145,36 @@ class APIRegressions(unittest.TestCase):
             self.client.get(f"/subgroups/{self.python['id']}/cards").json()["total"], 1
         )
 
+    def test_generated_front_preserves_the_text_entered_by_the_user(self):
+        def provider_response(**request):
+            fields = request["response_format"]["json_schema"]["schema"]["properties"]
+            values = {key: 'Como traduzir "yield" para o português?' for key in fields}
+            return SimpleNamespace(choices=[SimpleNamespace(
+                finish_reason="stop", message=SimpleNamespace(content=json.dumps(values))
+            )])
+
+        group_url = f"/subgroups/{self.python['id']}"
+        with patch.object(cards, "generate_card", generation.generate_card), patch.object(
+            generation, "ai_client"
+        ) as provider:
+            provider.chat.completions.create = AsyncMock(side_effect=provider_response)
+            preview = self.client.post(group_url + "/generate", json={"text": "yield"})
+            self.assertEqual(preview.status_code, 200)
+            data = preview.json()
+            front = next(field["id"] for field in data["template"]["fields"]
+                         if field["side"] == "front" and field["required"])
+            self.assertEqual(data["values"][front], "yield")
+            data.pop("template")
+            saved = self.client.post(group_url + "/cards", json=data)
+            self.assertEqual(saved.status_code, 201)
+            self.assertEqual(saved.json()["values"][front], "yield")
+            batch = self.client.post(group_url + "/batch-generate", json={
+                "text": "Yield\nCeder, render ou produzir.", "front_text": "Yield",
+                "subgroup_version": self.python["version"], "group_version": self.group["version"],
+            })
+            self.assertEqual(batch.status_code, 200)
+            self.assertEqual(batch.json()["values"][front], "Yield")
+
     def test_failed_generation_saves_nothing(self):
         with patch.object(
             cards,
@@ -158,24 +189,33 @@ class APIRegressions(unittest.TestCase):
             self.client.get(f"/subgroups/{self.python['id']}/cards").json()["total"], 0
         )
 
-    def test_prompt_inherits_group_subgroup_and_every_field(self):
+    def test_prompt_uses_the_effective_group_context_and_template(self):
+        fields = self.python["template"]["fields"][1:]
+        result = self.client.post(f"/study-groups/{self.python['id']}/generate", json={"text": "list comprehension"})
+        self.assertEqual(result.status_code, 200)
+        effective = cards.generate_card.call_args.args[1]
         messages = generation.build_messages(
-            "list comprehension", self.group, self.python, "Português"
+            "list comprehension", effective, "Português",
+            fields=fields, front_text="list comprehension",
         )
         context = json.loads(messages[1]["content"])
-        self.assertEqual(context["grupo"]["contexto"], self.group["context"])
-        self.assertEqual(context["subgrupo"]["contexto"], self.python["context"])
-        self.assertEqual(context["campos"], self.python["template"]["fields"])
+        self.assertEqual(context["grupo"]["contexto"], "\n\n".join(
+            part for part in (self.group["context"], self.python["context"]) if part
+        ))
+        self.assertEqual(context["grupo"]["titulo"], self.python["title"])
+        self.assertNotIn("subgrupo", context)
+        self.assertEqual(context["campos"], fields)
+        self.assertEqual(context["texto_da_frente"], "list comprehension")
         self.assertEqual(context["entrada"], "list comprehension")
 
     def test_changed_context_during_generation_is_rejected(self):
-        async def change_context(*args):
+        async def change_context(*args, **kwargs):
             with SessionLocal() as db:
                 subgroup = db.get(models.Subgroup, self.python["id"])
                 subgroup.version += 1
                 subgroup.context = "Mudou"
                 db.commit()
-            return await fake_generation(*args)
+            return await fake_generation(*args, **kwargs)
 
         with patch.object(cards, "generate_card", side_effect=change_context):
             response = self.client.post(

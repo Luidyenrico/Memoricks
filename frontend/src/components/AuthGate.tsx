@@ -158,7 +158,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <section className="auth-form-panel" aria-labelledby="auth-title">
         <div className="auth-form-inner">
           <div className="auth-form-heading"><h2 id="auth-title">Seu conhecimento começa aqui.</h2>
-            <p>Entre com o Google para acessar seus temas e cards.</p></div>
+            <p>Entre com o Google para acessar seus grupos e cards.</p></div>
           {CLIENT_ID ? <>
             <div ref={button} className="auth-google" inert={busy} />
             {busy && <p className="auth-form-footer" role="status">Entrando…</p>}

@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { CSSProperties } from "react";
+import { CSSProperties, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import StudyGroupForm from "./StudyGroupForm";
 
 function buttonTextColor(color: string) {
   const channels = color.match(/[a-f\d]{2}/gi);
@@ -14,72 +16,85 @@ function buttonTextColor(color: string) {
 }
 
 export default function ReviewShortcuts({ data }: { data: Awaited<ReturnType<typeof api.reviewShortcuts>> }) {
+  const [creating, setCreating] = useState(false);
+  const router = useRouter();
   return (
     <section className="review-shortcuts" aria-labelledby="shortcuts-title">
       <div className="section-heading">
         <div>
           <h2 id="shortcuts-title">Continue seus estudos</h2>
         </div>
-        <Link className="text-button" href="/themes">Todos os temas →</Link>
+        <Link className="text-button" href="/themes">Todos os grupos →</Link>
       </div>
-      {data.length === 0 ? (
+      {data.length === 0 && (
         <p className="shortcut-empty">
-          Seus subgrupos aparecerão aqui quando tiverem cards em estudo prontos
+          Seus grupos aparecerão aqui quando tiverem cards em estudo prontos
           para revisar.
         </p>
-      ) : (
+      )}
         <div className="shortcut-grid">
-          {data.map((subgroup) => (
+          {data.map((group) => (
             <article
               className="shortcut-card"
-              key={subgroup.id}
+              key={group.id}
               style={
                 {
-                  "--topic-color": subgroup.color,
-                  "--topic-ink": buttonTextColor(subgroup.color),
+                  "--topic-color": group.color,
+                  "--topic-ink": buttonTextColor(group.color),
                 } as CSSProperties
               }
             >
               <div className="shortcut-identity">
                 <span className="topic-symbol" aria-hidden="true">
-                  {subgroup.title.slice(0, 2).toUpperCase()}
+                  {group.title.slice(0, 2).toUpperCase()}
                 </span>
                 <div>
-                  <p className="eyebrow">{subgroup.group_title}</p>
-                  <h3>{subgroup.title}</h3>
+
+                  <h3>{group.title}</h3>
                 </div>
               </div>
               <p className="muted">
-                {subgroup.stats.total} cards · {subgroup.stats.learned}{" "}
+                {group.stats.total} cards · {group.stats.learned}{" "}
                 aprendidos
               </p>
               <div className="spread">
-                <span className={subgroup.stats.pending ? "tag accent" : "tag"}>
-                  {subgroup.stats.pending
-                    ? `${subgroup.stats.pending} para revisar`
+                <span className={group.stats.pending ? "tag accent" : "tag"}>
+                  {group.stats.pending
+                    ? `${group.stats.pending} para revisar`
                     : "Em dia · prática livre"}
                 </span>
                 <div className="actions wrap">
                 <Link
                   className="button secondary"
-                  aria-label={`Ver tema ${subgroup.title}`}
-                  href={`/subgroups/${subgroup.id}?view=active`}
+                  aria-label={`Ver cards ${group.title}`}
+                  href={`/study-groups/${group.id}`}
                 >
-                  Ver tema
+                  Ver cards
                 </Link>
                 <Link
                   className="button primary"
-                  aria-label={`Revisar ${subgroup.title}`}
-                  href={`/review/${subgroup.id}?from=home${subgroup.stats.pending ? "" : "&all=1"}`}
+                  aria-label={`${group.stats.pending ? "Revisar" : "Praticar"} ${group.title}`}
+                  href={`/review/${group.id}?from=home${group.stats.pending ? "" : "&all=1"}`}
                 >
-                  Revisar →
+                  {group.stats.pending ? "Revisar" : "Praticar"}
                 </Link>
                 </div>
               </div>
             </article>
           ))}
+          <button
+            type="button"
+            className="shortcut-card shortcut-add-group"
+            onClick={() => setCreating(true)}
+          >
+            <span className="shortcut-add-icon" aria-hidden="true">+</span>
+            <strong>Adicionar grupo</strong>
+          </button>
         </div>
-      )}
+      {creating && <StudyGroupForm
+        onClose={() => setCreating(false)}
+        onSaved={group => router.push(`/study-groups/${group.id}`)}
+      />}
     </section>
   );
 }

@@ -81,6 +81,28 @@ class SubgroupUpdate(SubgroupInput):
     version: int = Field(ge=1)
 
 
+class StudyGroupInput(InputModel):
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=2000)
+    context: str = Field(default="", max_length=24002)
+    template: CardTemplate | None = None
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value):
+        return GroupInput.clean_title(value)
+
+
+class StudyGroupUpdate(StudyGroupInput):
+    version: int = Field(ge=1)
+    parent_version: int = Field(ge=1)
+
+
+class StudyGroupTemplateUpdate(InputModel):
+    template: CardTemplate
+    version: int = Field(ge=1)
+
+
 class GenerationInput(InputModel):
     text: str = Field(min_length=1, max_length=5000)
 
@@ -107,8 +129,21 @@ class BatchPlanInput(GenerationInput):
     text: str = Field(min_length=1, max_length=40000)
 
 
-class BatchGenerationInput(GenerationInput):
+class BatchContentInput(GenerationInput):
+    front_text: str | None = Field(default=None, min_length=1, max_length=5000)
     common_context: str = Field(default="", max_length=3000)
+
+    @field_validator("front_text")
+    @classmethod
+    def clean_front_text(cls, value):
+        return GenerationInput.clean_text(value) if value is not None else None
+
+
+class BatchGenerationInput(BatchContentInput):
+    context_version: str = Field(pattern=r"^[1-9]\d*:[1-9]\d*$", max_length=41)
+
+
+class LegacyBatchGenerationInput(BatchContentInput):
     subgroup_version: int = Field(ge=1)
     group_version: int = Field(ge=1)
 

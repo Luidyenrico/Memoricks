@@ -1,25 +1,25 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
-import { api, SubgroupDetail } from "@/lib/api";
+import { api, StudyGroup } from "@/lib/api";
 import { useResource } from "@/lib/useResource";
 import { EmptyState, ErrorMessage, Loading } from "./StudyUI";
 import ReviewPages from "./ReviewPages";
 
 export default function ReviewSession({
-  subgroup,
+  group,
   practice,
   onBusyChange,
   exitHref,
 }: {
-  subgroup: SubgroupDetail;
+  group: StudyGroup;
   practice: boolean;
   onBusyChange: (busy: boolean) => void;
   exitHref: string;
 }) {
   const loader = useCallback(
-    () => api.cards(subgroup.id, practice ? "active" : "pending", "", 0, 200),
-    [subgroup.id, practice],
+    () => api.cards(group.id, practice ? "active" : "pending", "", 0, 200),
+    [group.id, practice],
   );
   const { data, error, reload } = useResource(loader);
   const [index, setIndex] = useState(0);
@@ -69,8 +69,8 @@ export default function ReviewSession({
         >
           <p>
             {saved
-              ? `Você revisou ${saved} cards de ${subgroup.title} nesta sessão.`
-              : `Não há cards disponíveis para esta revisão em ${subgroup.title}.`}
+              ? `Você revisou ${saved} cards de ${group.title} nesta sessão.`
+              : `Não há cards disponíveis para esta revisão em ${group.title}.`}
           </p>
           {data.total > 200 && (
             <p>
@@ -80,15 +80,15 @@ export default function ReviewSession({
           )}
           <div className="actions wrap center">
             <Link className="button primary" href={exitHref}>
-              {exitHref === "/" ? "Voltar ao início" : exitHref.startsWith("/themes") ? "Voltar a Meus temas" : exitHref.startsWith("/groups/") ? "Voltar ao tema" : "Voltar ao subgrupo"}
+              {exitHref === "/" ? "Voltar ao início" : exitHref.startsWith("/themes") ? "Voltar a Meus grupos" : "Voltar ao grupo"}
             </Link>
             <button className="button secondary" onClick={restart}>
               Verificar novas revisões
             </button>
-            {!practice && (subgroup.stats.reviewable ?? Math.max(0, subgroup.stats.active - subgroup.stats.attention)) > 0 && (
+            {!practice && (group.stats.reviewable ?? Math.max(0, group.stats.active - group.stats.attention)) > 0 && (
               <Link
                 className="button secondary"
-                href={`/review/${subgroup.id}?all=1&from=${exitHref === "/" ? "home" : exitHref.startsWith("/themes") ? "library" : exitHref.startsWith("/groups/") ? "group" : "themes"}`}
+                href={`/review/${group.id}?all=1&from=${exitHref === "/" ? "home" : exitHref.startsWith("/themes") ? "library" : "study-group"}`}
               >
                 Praticar cards em estudo
               </Link>

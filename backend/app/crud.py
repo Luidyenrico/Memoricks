@@ -147,6 +147,14 @@ def subgroup_data(subgroup, stats):
     }
 
 
+def study_context(group, former_theme):
+    return "\n\n".join(part for part in (former_theme.context, group.context) if part)
+
+
+def study_context_version(group, former_theme):
+    return f"{group.version}:{former_theme.version}"
+
+
 def get_or_create_profile(db):
     user_id = db.info.get("user_id")
     profile = (

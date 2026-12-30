@@ -3,12 +3,12 @@ import Link from "next/link";
 import { CSSProperties } from "react";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/useResource";
-import { EmptyState, Loading } from "./StudyUI";
+import { Loading } from "./StudyUI";
 import ReviewShortcuts from "./ReviewShortcuts";
 import AppIcon from "./AppIcon";
 
 async function loadDashboard() {
-  const [groups, shortcuts] = await Promise.all([api.groups(), api.reviewShortcuts()]);
+  const [groups, shortcuts] = await Promise.all([api.studyGroups(), api.reviewShortcuts()]);
   return { groups, shortcuts };
 }
 
@@ -29,9 +29,9 @@ export default function DashboardScreen() {
         <section className="dashboard-review" aria-labelledby="today-review">
           <p className="eyebrow">SUA REVISÃO</p>
           <h2 id="today-review">{totals.pending ? `${totals.pending} cards para revisar` : "Tudo em dia por aqui."}</h2>
-          <p className="muted">{next ? `Comece por ${next.title}, em ${next.group_title}, e retome seus estudos.` : "Escolha um assunto para praticar no seu ritmo."}</p>
+          <p className="muted">{next ? `Comece por ${next.title} e retome seus estudos.` : "Escolha um assunto para praticar no seu ritmo."}</p>
           <Link className="button primary" href={next ? `/review/${next.id}?from=home` : "/themes"}>
-            <AppIcon name="review" />{next ? "Iniciar revisão" : "Escolher uma revisão"}
+            <AppIcon name="review" />{next ? "Iniciar revisão" : data.groups.length ? "Ver meus grupos" : "Criar meu primeiro grupo"}
           </Link>
         </section>
         <section className="dashboard-progress" aria-label="Progresso geral">
@@ -49,10 +49,7 @@ export default function DashboardScreen() {
           [totals.active, "Em estudo", "review"],
         ] as const).map(([value, label, icon]) => <div key={label}><AppIcon name={icon} /><div><strong>{value}</strong><span>{label}</span></div></div>)}
       </div>
-      {data.groups.length ? <ReviewShortcuts data={data.shortcuts} /> : <EmptyState title="Seu próximo aprendizado começa aqui">
-        <p>Organize seus temas e subgrupos para começar a estudar.</p>
-        <Link href="/themes" className="button secondary">Ir para Meus temas →</Link>
-      </EmptyState>}
+      <ReviewShortcuts data={data.shortcuts} />
     </>}
   </main>;
 }

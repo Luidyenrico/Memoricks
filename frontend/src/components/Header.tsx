@@ -8,14 +8,14 @@ import AppIcon from "./AppIcon";
 
 const navigation = [
   { href: "/", label: "Início", icon: "home" },
-  { href: "/themes", label: "Meus temas", icon: "themes" },
+  { href: "/themes", label: "Meus grupos", icon: "themes" },
   { href: "/statistics", label: "Estatísticas", icon: "statistics" },
   { href: "/settings", label: "Configurações", icon: "settings" },
 ] as const;
 
 const accountNavigation = [
   { href: "/settings", label: "Configurações da conta", description: "Idioma e preferências", icon: "settings" },
-  { href: "/themes", label: "Meus temas", description: "Organize seus estudos", icon: "themes" },
+  { href: "/themes", label: "Meus grupos", description: "Organize seus estudos", icon: "themes" },
   { href: "/statistics", label: "Estatísticas", description: "Acompanhe sua evolução", icon: "statistics" },
 ] as const;
 
@@ -44,7 +44,7 @@ export default function Header({ userEmail, userName, onLogout }: HeaderProps) {
   const accountButton = useRef<HTMLButtonElement>(null);
   const displayName = userName?.trim() || userEmail?.split("@")[0] || "Sua conta";
   const initials = initialsFor(displayName);
-  const section = pathname.startsWith("/groups/") || pathname.startsWith("/subgroups/") || pathname.startsWith("/review")
+  const section = pathname.startsWith("/study-groups/") || pathname.startsWith("/review")
     ? "/themes" : pathname === "/" ? "/" : "/" + pathname.split("/")[1];
   const current = navigation.find((item) => item.href === section) || navigation[0];
   useEffect(() => {
